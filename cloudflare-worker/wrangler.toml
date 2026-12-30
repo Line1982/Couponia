@@ -8,7 +8,6 @@ enabled = true
 [observability.traces]
 enabled = true
 
-# Trage nach dem Anlegen deines KV-Namespaces die ID hier ein (oder binde im Cloudflare Dashboard):
-# [[kv_namespaces]]
-# binding = "COUPONIA_KV"
-# id = "DEINE_KV_NAMESPACE_ID"
+[[kv_namespaces]]
+binding = "COUPONIA_KV"
+id = "15bfcae618774f9780bdb2014bd12a85"
