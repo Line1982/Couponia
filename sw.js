@@ -4,7 +4,7 @@
  * External API requests and local /api/ sync endpoints bypass the cache.
  */
 
-const CACHE_NAME = 'couponia-cache-v1.0.0';
+const CACHE_NAME = 'couponia-cache-v1.0.1';
 
 const ASSETS_TO_CACHE = [
   './',

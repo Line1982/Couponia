@@ -372,11 +372,16 @@ function restartPolling() {
 /* ---------------- PIN Modal ---------------- */
 function renderPinDots() {
   const dots = document.getElementById('pinDots');
-  if (!dots) return;
-  const maxLen = Math.max(4, enteredPin.length);
-  dots.innerHTML = Array.from({ length: maxLen }, (_, idx) => (
-    `<span class="pin-dot ${idx < enteredPin.length ? 'filled' : ''}"></span>`
-  )).join('');
+  if (dots) {
+    const maxLen = Math.max(4, enteredPin.length);
+    dots.innerHTML = Array.from({ length: maxLen }, (_, idx) => (
+      `<span class="pin-dot ${idx < enteredPin.length ? 'filled' : ''}"></span>`
+    )).join('');
+  }
+  const submitBtn = document.getElementById('pinSubmitBtn');
+  if (submitBtn) {
+    submitBtn.disabled = enteredPin.length < 4;
+  }
 }
 
 function openPinModal(onUnlocked = null) {
@@ -399,7 +404,7 @@ function closePinModal() {
   pinCallback = null;
 }
 
-async function verifyAndUnlockPin(pin) {
+async function verifyAndUnlockPin(pin, { showErrorOnFail = true } = {}) {
   const remember = Boolean(document.getElementById('pinRememberCheckbox')?.checked);
   let valid = false;
 
@@ -408,19 +413,28 @@ async function verifyAndUnlockPin(pin) {
       const res = await verifyRemotePin(deviceConfig.syncUrl, deviceConfig.familyCode, pin);
       valid = Boolean(res.ok && res.valid);
     } catch {
-      showToast('Sync-Server nicht erreichbar.', 'error');
-      return;
+      if (showErrorOnFail) {
+        showToast('Sync-Server nicht erreichbar.', 'error');
+      }
+      return false;
     }
   } else {
     valid = hashPin(pin, state.pinSalt) === state.parentPinHash;
   }
 
   if (!valid) {
-    playError();
-    enteredPin = '';
-    renderPinDots();
-    document.getElementById('pinErrorMsg')?.classList.remove('hidden');
-    return;
+    if (showErrorOnFail && pin === enteredPin) {
+      playError();
+      enteredPin = '';
+      renderPinDots();
+      document.getElementById('pinErrorMsg')?.classList.remove('hidden');
+    }
+    return false;
+  }
+
+  // Avoid unlocking from a stale request if the modal was closed in the meantime
+  if (document.getElementById('pinModal')?.classList.contains('hidden')) {
+    return false;
   }
 
   sessionParentPin = pin;
@@ -435,6 +449,7 @@ async function verifyAndUnlockPin(pin) {
   if (typeof cb === 'function') {
     await cb();
   }
+  return true;
 }
 
 /* ---------------- Generic Editor / Confirm Modals ---------------- */
@@ -1166,6 +1181,11 @@ async function init() {
   document.getElementById('pinModalCloseBtn')?.addEventListener('click', closePinModal);
   document.getElementById('editorModalCloseBtn')?.addEventListener('click', closeEditorModal);
 
+  document.getElementById('pinSubmitBtn')?.addEventListener('click', async () => {
+    if (enteredPin.length < 4) return;
+    await verifyAndUnlockPin(enteredPin, { showErrorOnFail: true });
+  });
+
   document.getElementById('pinPad')?.addEventListener('click', async (e) => {
     const btn = e.target.closest('.pin-key');
     if (!btn) return;
@@ -1180,26 +1200,9 @@ async function init() {
     }
     renderPinDots();
     if (enteredPin.length >= 4) {
-      // Auto-check at 4 digits; allow longer PINs via continuing if incorrect
       const tryPin = enteredPin;
-      let valid = false;
-      if (deviceConfig.familyCode) {
-        try {
-          const res = await verifyRemotePin(deviceConfig.syncUrl, deviceConfig.familyCode, tryPin);
-          valid = Boolean(res.ok && res.valid);
-        } catch {
-          return;
-        }
-      } else {
-        valid = hashPin(tryPin, state.pinSalt) === state.parentPinHash;
-      }
-      if (valid) {
-        await verifyAndUnlockPin(tryPin);
-      } else if (tryPin.length === 4 && state.pinIsDefault) {
-        await verifyAndUnlockPin(tryPin);
-      } else if (tryPin.length >= 6) {
-        await verifyAndUnlockPin(tryPin);
-      }
+      const shouldShowError = tryPin.length === 8 || (tryPin.length === 4 && Boolean(state.pinIsDefault));
+      await verifyAndUnlockPin(tryPin, { showErrorOnFail: shouldShowError });
     }
   });
 
