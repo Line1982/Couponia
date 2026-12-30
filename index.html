@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="de" data-child-theme="berry">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Couponia">
+  <meta name="theme-color" content="#f4f0ff">
+  <title>Couponia · Familien-Punkte &amp; Belohnungen</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/x-icon" href="assets/favicon.ico">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="app-header">
+      <div class="header-top-row">
+        <div class="brand-pill" aria-label="Couponia">
+          <span class="brand-icon" aria-hidden="true">🎟️</span>
+          <div class="brand-text">
+            <span class="brand-title">Couponia</span>
+            <span class="brand-sub" id="familyNameLabel">Unsere Familie</span>
+          </div>
+        </div>
+
+        <div class="header-actions">
+          <button type="button" class="status-pill" id="syncPillBtn" title="Synchronisation prüfen">
+            <span class="sync-dot" id="syncDot"></span>
+            <span id="syncPillText">Lokal</span>
+          </button>
+          <button type="button" class="icon-pill" id="soundToggleBtn" title="Ton an/aus" aria-label="Ton umschalten">
+            <span id="soundIcon">🔊</span>
+          </button>
+          <button type="button" class="lock-pill" id="parentLockBtn" title="Eltern-Modus">
+            <span id="parentLockIcon">🔒</span>
+            <span class="lock-label">Eltern</span>
+            <span class="nav-badge hidden" id="headerParentBadge">0</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Horizontal Child Avatar Switcher -->
+      <nav class="child-switcher" id="childSwitcher" aria-label="Kind auswählen"></nav>
+    </header>
+
+    <!-- Scrollable Main Content -->
+    <main class="app-main" id="appMain">
+      <div class="content-wrap">
+        <div id="heroContainer"></div>
+        <div id="viewContainer" class="view-container"></div>
+      </div>
+    </main>
+
+    <!-- Bottom Thumb Navigation Dock -->
+    <nav class="bottom-dock" aria-label="Hauptnavigation">
+      <button type="button" class="dock-btn active" data-tab="tasks">
+        <span class="dock-icon" aria-hidden="true">✅</span>
+        <span class="dock-label">Aufgaben</span>
+      </button>
+      <button type="button" class="dock-btn" data-tab="coupons">
+        <span class="dock-icon" aria-hidden="true">🎟️</span>
+        <span class="dock-label">Coupons</span>
+        <span class="nav-badge hidden" id="dockCouponsBadge">0</span>
+      </button>
+      <button type="button" class="dock-btn" data-tab="rewards">
+        <span class="dock-icon" aria-hidden="true">🎁</span>
+        <span class="dock-label">Prämien</span>
+      </button>
+      <button type="button" class="dock-btn" data-tab="history">
+        <span class="dock-icon" aria-hidden="true">📜</span>
+        <span class="dock-label">Verlauf</span>
+      </button>
+      <button type="button" class="dock-btn" data-tab="parent">
+        <span class="dock-icon" aria-hidden="true">🛡️</span>
+        <span class="dock-label">Eltern</span>
+        <span class="nav-badge hidden" id="dockParentBadge">0</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- PIN Keypad Modal -->
+  <div class="modal-backdrop hidden" id="pinModal" role="dialog" aria-modal="true" aria-labelledby="pinModalTitle">
+    <div class="modal-card pin-modal-card">
+      <div class="modal-head">
+        <h2 id="pinModalTitle">🔒 Eltern-Bereich</h2>
+        <button type="button" class="modal-close" id="pinModalCloseBtn" aria-label="Schließen">✕</button>
+      </div>
+      <p class="modal-desc">Bitte die Eltern-PIN eingeben, um Aufgaben, Belohnungen oder Freigaben zu verwalten.</p>
+      <div class="pin-default-hint hidden" id="pinDefaultHint">
+        💡 Standard-PIN: <strong>1234</strong> (kann im Eltern-Bereich geändert werden)
+      </div>
+      <div class="pin-dots" id="pinDots" aria-live="polite"></div>
+      <p class="pin-error hidden" id="pinErrorMsg">Falsche PIN. Bitte nochmal versuchen.</p>
+      <div class="pin-pad" id="pinPad">
+        <button type="button" class="pin-key" data-key="1">1</button>
+        <button type="button" class="pin-key" data-key="2">2</button>
+        <button type="button" class="pin-key" data-key="3">3</button>
+        <button type="button" class="pin-key" data-key="4">4</button>
+        <button type="button" class="pin-key" data-key="5">5</button>
+        <button type="button" class="pin-key" data-key="6">6</button>
+        <button type="button" class="pin-key" data-key="7">7</button>
+        <button type="button" class="pin-key" data-key="8">8</button>
+        <button type="button" class="pin-key" data-key="9">9</button>
+        <button type="button" class="pin-key pin-key-alt" data-key="clear">C</button>
+        <button type="button" class="pin-key" data-key="0">0</button>
+        <button type="button" class="pin-key pin-key-alt" data-key="back">⌫</button>
+      </div>
+      <label class="toggle-row">
+        <input type="checkbox" id="pinRememberCheckbox">
+        <span>Auf diesem Gerät angemeldet bleiben</span>
+      </label>
+    </div>
+  </div>
+
+  <!-- Generic Editor / Confirm / Voucher Modal -->
+  <div class="modal-backdrop hidden" id="editorModal" role="dialog" aria-modal="true">
+    <div class="modal-card editor-modal-card" id="editorModalCard">
+      <div class="modal-head">
+        <h2 id="editorModalTitle">Bearbeiten</h2>
+        <button type="button" class="modal-close" id="editorModalCloseBtn" aria-label="Schließen">✕</button>
+      </div>
+      <div class="modal-body" id="editorModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+  <!-- Confetti Overlay -->
+  <canvas id="confettiCanvas" aria-hidden="true"></canvas>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

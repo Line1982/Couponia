@@ -1,0 +1,28 @@
+{
+  "name": "Couponia",
+  "short_name": "Couponia",
+  "description": "Familien-Punkte, Aufgaben, eCoupons & Belohnungen für iPhone und iPad",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f0ff",
+  "theme_color": "#6366f1",
+  "icons": [
+    {
+      "src": "assets/icon-192.png?v=1.0.0",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "assets/icon-512.png?v=1.0.0",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "assets/icon-512.png?v=1.0.0",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

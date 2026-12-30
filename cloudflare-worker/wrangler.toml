@@ -1,0 +1,14 @@
+name = "couponia-sync"
+main = "couponia-sync.js"
+compatibility_date = "2026-12-30"
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true
+
+# Trage nach dem Anlegen deines KV-Namespaces die ID hier ein (oder binde im Cloudflare Dashboard):
+# [[kv_namespaces]]
+# binding = "COUPONIA_KV"
+# id = "DEINE_KV_NAMESPACE_ID"
