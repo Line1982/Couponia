@@ -4,7 +4,7 @@
  * External API requests and local /api/ sync endpoints bypass the cache.
  */
 
-const CACHE_NAME = 'sternenplan-cache-v1.2.1';
+const CACHE_NAME = 'sternenplan-cache-v1.2.2';
 
 const ASSETS_TO_CACHE = [
   './',

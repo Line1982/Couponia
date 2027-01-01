@@ -62,6 +62,7 @@ const SESSION_UNLOCK_MS = 15 * 60 * 1000;
 let state = null;
 let deviceConfig = null;
 let activeTab = 'tasks';
+let lastChildTab = 'tasks';
 let parentTab = 'approvals';
 let syncStatus = 'local'; // 'local' | 'online' | 'syncing' | 'error'
 let syncTimer = null;
@@ -148,7 +149,7 @@ function updateBadges() {
     }
   };
 
-  setBadge('dockParentBadge', parentBadgeTotal);
+  setBadge('headerParentBadge', parentBadgeTotal);
   setBadge('dockRewardsBadge', childActiveVouchers);
 }
 
@@ -197,6 +198,13 @@ function renderAll() {
   document.querySelectorAll('.dock-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tab === activeTab);
   });
+
+  const parentBtn = document.getElementById('parentHeaderBtn');
+  if (parentBtn) {
+    const isParent = activeTab === 'parent';
+    parentBtn.classList.toggle('active', isParent);
+    parentBtn.setAttribute('aria-pressed', String(isParent));
+  }
 
   updateBadges();
 }
@@ -769,6 +777,7 @@ async function handleDelegatedClick(event) {
 
   if (target.classList.contains('dock-btn')) {
     activeTab = target.dataset.tab;
+    if (activeTab !== 'parent') lastChildTab = activeTab;
     renderAll();
     document.getElementById('appMain')?.scrollTo({ top: 0, behavior: 'smooth' });
     return;
@@ -785,7 +794,18 @@ async function handleDelegatedClick(event) {
       break;
     case 'go-tab':
       activeTab = target.dataset.tab;
+      if (activeTab !== 'parent') lastChildTab = activeTab;
       renderAll();
+      break;
+    case 'toggle-parent-view':
+      if (activeTab === 'parent') {
+        activeTab = lastChildTab || 'tasks';
+      } else {
+        lastChildTab = activeTab;
+        activeTab = 'parent';
+      }
+      renderAll();
+      document.getElementById('appMain')?.scrollTo({ top: 0, behavior: 'smooth' });
       break;
     case 'set-parent-tab':
       parentTab = target.dataset.parentTab;
