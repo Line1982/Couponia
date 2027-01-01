@@ -1,5 +1,5 @@
 /**
- * Pure domain state engine for Couponia.
+ * Pure domain state engine for Sternenplan.
  * All mutations go through applyFamilyAction(state, action, context).
  * Shared identically by browser local mode, automated tests, and mirrored in Cloudflare Worker.
  */
@@ -334,14 +334,14 @@ export function applyFamilyAction(inputState, action, rawContext = {}) {
       const child = state.children.find((c) => c.id === action.childId);
       const booster = state.boosters.find((b) => b.id === action.boosterId && b.active);
       if (!child) return fail('Kind nicht gefunden.', 404);
-      if (!booster) return fail('eCoupon nicht gefunden oder inaktiv.', 404);
+      if (!booster) return fail('Booster nicht gefunden oder inaktiv.', 404);
 
       const bStatus = getChildBoosterStatus(state, booster, child.id, context.dateKey, context.weekKey);
       if (bStatus.status === 'activated') {
-        return fail('Dieser eCoupon ist schon aktiviert!', 409);
+        return fail('Dieser Booster ist schon aktiviert!', 409);
       }
       if (bStatus.status === 'used') {
-        return fail('Dieser eCoupon wurde schon genutzt.', 409);
+        return fail('Dieser Booster wurde schon genutzt.', 409);
       }
 
       state.activeBoosters.push({
@@ -370,7 +370,7 @@ export function applyFamilyAction(inputState, action, rawContext = {}) {
 
       const cost = Math.max(1, Math.round(Number(reward.cost) || 1));
       if ((Number(child.points) || 0) < cost) {
-        return fail(`Es fehlen noch ${cost - (Number(child.points) || 0)} °P.`, 400);
+        return fail(`Es fehlen noch ${cost - (Number(child.points) || 0)} ⭐.`, 400);
       }
 
       child.points = Math.max(0, (Number(child.points) || 0) - cost);
@@ -396,7 +396,7 @@ export function applyFamilyAction(inputState, action, rawContext = {}) {
         emoji: reward.emoji || '🎁',
         pointsDelta: -cost,
         voucherId: voucher.id,
-        note: `Coupon ${voucher.code}`
+        note: `Gutschein ${voucher.code}`
       });
 
       effect = {
@@ -463,9 +463,9 @@ export function applyFamilyAction(inputState, action, rawContext = {}) {
 
     case 'stamp_voucher': {
       const voucher = state.vouchers.find((v) => v.id === action.voucherId);
-      if (!voucher) return fail('Coupon nicht gefunden.', 404);
+      if (!voucher) return fail('Gutschein nicht gefunden.', 404);
       if (voucher.status !== 'active') {
-        return fail('Dieser Coupon ist nicht mehr aktiv.', 409);
+        return fail('Dieser Gutschein ist nicht mehr aktiv.', 409);
       }
       voucher.status = 'redeemed';
       voucher.redeemedAt = context.nowIso;
@@ -477,7 +477,7 @@ export function applyFamilyAction(inputState, action, rawContext = {}) {
         emoji: '✅',
         pointsDelta: 0,
         voucherId: voucher.id,
-        note: `Coupon ${voucher.code}`
+        note: `Gutschein ${voucher.code}`
       });
       effect = { type: 'voucher_stamped', voucher };
       break;
@@ -485,9 +485,9 @@ export function applyFamilyAction(inputState, action, rawContext = {}) {
 
     case 'refund_voucher': {
       const voucher = state.vouchers.find((v) => v.id === action.voucherId);
-      if (!voucher) return fail('Coupon nicht gefunden.', 404);
+      if (!voucher) return fail('Gutschein nicht gefunden.', 404);
       if (voucher.status !== 'active') {
-        return fail('Nur aktive Coupons können erstattet werden.', 409);
+        return fail('Nur aktive Gutscheine können erstattet werden.', 409);
       }
       const child = state.children.find((c) => c.id === voucher.childId);
       voucher.status = 'refunded';
@@ -503,7 +503,7 @@ export function applyFamilyAction(inputState, action, rawContext = {}) {
         emoji: '↩️',
         pointsDelta: Number(voucher.cost) || 0,
         voucherId: voucher.id,
-        note: `Coupon ${voucher.code}`
+        note: `Gutschein ${voucher.code}`
       });
       effect = { type: 'voucher_refunded', voucher };
       break;
@@ -543,8 +543,8 @@ export function applyFamilyAction(inputState, action, rawContext = {}) {
       const child = state.children.find((c) => c.id === action.childId);
       if (!child) return fail('Kind nicht gefunden.', 404);
       const delta = Math.round(Number(action.delta) || 0);
-      if (delta === 0) return fail('Bitte eine Punktzahl ungleich 0 eingeben.', 400);
-      const reason = String(action.reason || '').trim() || (delta > 0 ? 'Eltern-Bonus' : 'Punkte-Abzug');
+      if (delta === 0) return fail('Bitte eine Sterne-Anzahl ungleich 0 eingeben.', 400);
+      const reason = String(action.reason || '').trim() || (delta > 0 ? 'Eltern-Bonus' : 'Sterne-Abzug');
 
       child.points = Math.max(0, (Number(child.points) || 0) + delta);
       if (delta > 0) {
@@ -716,7 +716,7 @@ export function applyFamilyAction(inputState, action, rawContext = {}) {
 
     case 'delete_booster': {
       const idx = state.boosters.findIndex((b) => b.id === action.boosterId);
-      if (idx === -1) return fail('eCoupon nicht gefunden.', 404);
+      if (idx === -1) return fail('Booster nicht gefunden.', 404);
       state.boosters.splice(idx, 1);
       state.activeBoosters = state.activeBoosters.filter((ab) => ab.boosterId !== action.boosterId);
       effect = { type: 'booster_deleted' };

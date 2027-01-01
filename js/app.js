@@ -1,5 +1,5 @@
 /**
- * Main controller for Couponia PWA.
+ * Main controller for Sternenplan PWA.
  * Coordinates IndexedDB persistence, Cloudflare/local sync, parent PIN lock,
  * tactile audio/confetti feedback, and responsive rendering.
  */
@@ -50,8 +50,8 @@ import {
 } from './fx_service.js';
 import {
   escapeHtml,
+  renderBoostersView,
   renderChildSwitcher,
-  renderCouponsView,
   renderHero,
   renderHistoryView,
   renderParentView,
@@ -66,7 +66,6 @@ let state = null;
 let deviceConfig = null;
 let activeTab = 'tasks';
 let parentTab = 'approvals';
-let taskFilter = 'all';
 let syncStatus = 'local'; // 'local' | 'online' | 'syncing' | 'error'
 let syncTimer = null;
 
@@ -152,17 +151,8 @@ function updateBadges() {
     }
   };
 
-  setBadge('headerParentBadge', parentBadgeTotal);
   setBadge('dockParentBadge', parentBadgeTotal);
-  setBadge('dockCouponsBadge', childActiveVouchers);
-
-  const lockBtn = document.getElementById('parentLockBtn');
-  const lockIcon = document.getElementById('parentLockIcon');
-  if (lockBtn && lockIcon) {
-    const unlocked = isParentUnlocked();
-    lockBtn.classList.toggle('unlocked', unlocked);
-    lockIcon.textContent = unlocked ? '🔓' : '🔒';
-  }
+  setBadge('dockRewardsBadge', childActiveVouchers);
 }
 
 function renderAll() {
@@ -197,11 +187,11 @@ function renderAll() {
 
   if (view && activeChild) {
     if (activeTab === 'tasks') {
-      view.innerHTML = renderTasksView(state, activeChild, dateKey, weekKey, taskFilter);
-    } else if (activeTab === 'coupons') {
-      view.innerHTML = renderCouponsView(state, activeChild, dateKey, weekKey, unlocked);
+      view.innerHTML = renderTasksView(state, activeChild, dateKey, weekKey);
+    } else if (activeTab === 'boosters') {
+      view.innerHTML = renderBoostersView(state, activeChild, dateKey, weekKey);
     } else if (activeTab === 'rewards') {
-      view.innerHTML = renderRewardsView(state, activeChild);
+      view.innerHTML = renderRewardsView(state, activeChild, unlocked);
     } else if (activeTab === 'history') {
       view.innerHTML = renderHistoryView(state, activeChild, unlocked);
     } else if (activeTab === 'parent') {
@@ -220,42 +210,42 @@ function handleActionEffect(effect, originEl = null) {
   if (!effect) return;
   if (effect.type === 'earned') {
     const bonusText = effect.boosterBonus > 0 ? ` (inkl. +${effect.boosterBonus} Booster!)` : '';
-    showPointsBurst(`+${effect.pointsEarned} °P`, originEl);
+    showPointsBurst(`+${effect.pointsEarned} ⭐`, originEl);
     if (effect.leveledUp) {
       playFanfare();
       launchConfetti('big');
-      showToast(`🎉 LEVEL UP! ${effect.newRank.emoji} ${effect.newRank.title} (+${effect.pointsEarned} °P${bonusText})`, 'success');
+      showToast(`🎉 LEVEL UP! ${effect.newRank.emoji} ${effect.newRank.title} (+${effect.pointsEarned} ⭐${bonusText})`, 'success');
     } else if (effect.boosterBonus > 0) {
       playFanfare();
       launchConfetti('big');
-      showToast(`⚡ BOOSTER! +${effect.pointsEarned} °P${bonusText}`, 'success');
+      showToast(`⚡ BOOSTER! +${effect.pointsEarned} ⭐${bonusText}`, 'success');
     } else {
       playCoin();
       launchConfetti('normal');
-      showToast(`Super! +${effect.pointsEarned} °P gesammelt!`, 'success');
+      showToast(`Super! +${effect.pointsEarned} ⭐ gesammelt!`, 'success');
     }
   } else if (effect.type === 'pending') {
     playPending();
     showToast(`⏳ „${effect.taskTitle}“ gemeldet – wartet auf Eltern-OK.`, 'info');
   } else if (effect.type === 'booster_activated') {
     playCouponSnap();
-    showToast(`⚡ eCoupon „${effect.boosterTitle}“ aktiviert!`, 'success');
+    showToast(`⚡ Booster „${effect.boosterTitle}“ aktiviert!`, 'success');
   } else if (effect.type === 'voucher_created') {
     playFanfare();
     launchConfetti('big');
-    showToast(`🎟️ Coupon erstellt: ${effect.voucher.rewardTitle} (${effect.voucher.code})`, 'success');
+    showToast(`🎟️ Gutschein erstellt: ${effect.voucher.rewardTitle} (${effect.voucher.code})`, 'success');
   } else if (effect.type === 'voucher_stamped') {
     playStamp();
-    showToast(`✅ Coupon „${effect.voucher.rewardTitle}“ entwertet!`, 'success');
+    showToast(`✅ Gutschein „${effect.voucher.rewardTitle}“ entwertet!`, 'success');
   } else if (effect.type === 'voucher_refunded') {
-    showToast(`↩️ ${effect.voucher.cost} °P wurden erstattet.`, 'info');
+    showToast(`↩️ ${effect.voucher.cost} ⭐ wurden erstattet.`, 'info');
   } else if (effect.type === 'points_adjusted') {
     const sign = effect.delta > 0 ? '+' : '';
-    showToast(`${effect.childName}: ${sign}${effect.delta} °P angepasst.`, 'success');
+    showToast(`${effect.childName}: ${sign}${effect.delta} ⭐ angepasst.`, 'success');
   } else if (effect.type === 'wishlist_updated') {
-    showToast(effect.rewardTitle ? `⭐ Wunschziel: ${effect.rewardTitle}` : 'Wunschziel entfernt.', 'info');
+    showToast(effect.rewardTitle ? `⭐ Sparziel: ${effect.rewardTitle}` : 'Sparziel entfernt.', 'info');
   } else if (effect.type === 'ledger_reverted') {
-    showToast(`↩️ Aufgabe rückgängig gemacht (${effect.pointsDelta} °P).`, 'info');
+    showToast(`↩️ Aufgabe rückgängig gemacht (${effect.pointsDelta} ⭐).`, 'info');
   } else if (effect.type === 'settings_updated') {
     showToast('✅ Einstellungen gespeichert!', 'success');
   }
@@ -487,9 +477,9 @@ function openRedeemConfirmModal(rewardId) {
       <div style="font-size:52px;margin-bottom:6px;">${escapeHtml(reward.emoji)}</div>
       <h3 style="margin:0 0 6px;font-size:20px;font-weight:900;">${escapeHtml(reward.title)}</h3>
       <p class="modal-desc">${escapeHtml(reward.description || '')}</p>
-      <div class="points-chip" style="display:inline-flex;font-size:17px;">${reward.cost} °P → Kassen-Coupon</div>
+      <div class="points-chip" style="display:inline-flex;font-size:17px;">${reward.cost} ⭐ → Gutschein</div>
       <p style="font-size:12px;font-weight:700;color:#64748b;margin-top:10px;">
-        Danach hast du noch <strong>${Math.max(0, child.points - reward.cost)} °P</strong> übrig.
+        Danach hast du noch <strong>${Math.max(0, child.points - reward.cost)} ⭐</strong> übrig.
       </p>
     </div>
     <div class="form-row-2">
@@ -502,8 +492,9 @@ function openRedeemConfirmModal(rewardId) {
     const ok = await dispatchAction({ type: 'redeem_reward', childId: child.id, rewardId: reward.id });
     if (ok) {
       closeEditorModal();
-      activeTab = 'coupons';
+      activeTab = 'rewards';
       renderAll();
+      document.getElementById('appMain')?.scrollTo({ top: 0, behavior: 'smooth' });
     }
   });
 }
@@ -511,17 +502,16 @@ function openRedeemConfirmModal(rewardId) {
 function openVoucherShowModal(voucherId) {
   const v = state.vouchers.find((item) => item.id === voucherId);
   if (!v) return;
-  openEditorModal('🎟️ Coupon vorzeigen', `
-    <div class="coupon-card voucher-active" style="margin-bottom:14px;">
-      <div class="coupon-top">
-        <div class="coupon-badge-icon">${escapeHtml(v.rewardEmoji)}</div>
-        <div>
+  openEditorModal('🎁 Gutschein vorzeigen', `
+    <div class="voucher-card voucher-active" style="margin-bottom:14px;">
+      <div class="booster-top">
+        <div class="booster-badge-icon">${escapeHtml(v.rewardEmoji)}</div>
+        <div class="task-info">
           <h3 class="task-title">${escapeHtml(v.rewardTitle)}</h3>
           <p class="task-desc">Zeige diesen Gutschein Mama oder Papa zum Entwerten!</p>
         </div>
       </div>
-      <div class="coupon-barcode"></div>
-      <div class="voucher-code-row"><span>${escapeHtml(v.code)}</span><span>${v.cost} °P</span></div>
+      <div class="voucher-code-row"><span class="voucher-code">${escapeHtml(v.code)}</span><span>${v.cost} ⭐</span></div>
     </div>
     <div class="form-row-2">
       <button type="button" class="btn-3d btn-soft" data-modal-close>Schließen</button>
@@ -559,7 +549,7 @@ function openTaskEditor(taskId = null) {
       </div>
       <div class="form-row-2">
         <div class="form-field">
-          <label for="taskPointsInput">Punkte (°P)</label>
+          <label for="taskPointsInput">Sterne (⭐)</label>
           <input id="taskPointsInput" class="form-input" type="number" min="1" max="500" required value="${existing ? existing.points : 10}">
         </div>
         <div class="form-field">
@@ -592,7 +582,7 @@ function openTaskEditor(taskId = null) {
       </div>
       <label class="toggle-row">
         <input type="checkbox" id="taskApprovalInput" ${existing && existing.requiresApproval ? 'checked' : ''}>
-        <span>Erst nach Eltern-OK Punkte gutschreiben</span>
+        <span>Erst nach Eltern-OK Sterne gutschreiben</span>
       </label>
       <label class="toggle-row">
         <input type="checkbox" id="taskActiveInput" ${!existing || existing.active ? 'checked' : ''}>
@@ -650,7 +640,7 @@ function openRewardEditor(rewardId = null) {
         <input id="rewardDescInput" class="form-input" value="${escapeHtml(existing ? existing.description : '')}">
       </div>
       <div class="form-field">
-        <label for="rewardCostInput">Preis in Punkten (°P)</label>
+        <label for="rewardCostInput">Preis in Sternen (⭐)</label>
         <input id="rewardCostInput" class="form-input" type="number" min="1" max="5000" required value="${existing ? existing.cost : 50}">
       </div>
       <label class="toggle-row">
@@ -684,7 +674,7 @@ function openBoosterEditor(boosterId = null) {
   const emoji = existing ? existing.emoji : '⚡';
   const type = existing ? existing.type : 'multiplier';
 
-  openEditorModal(existing ? 'eCoupon bearbeiten' : 'Neuer eCoupon', `
+  openEditorModal(existing ? 'Booster bearbeiten' : 'Neuer Booster', `
     <form class="form-stack" id="boosterForm">
       <div class="form-field">
         <label>Symbol</label>
@@ -695,7 +685,7 @@ function openBoosterEditor(boosterId = null) {
       </div>
       <div class="form-field">
         <label for="boosterTitleInput">Titel</label>
-        <input id="boosterTitleInput" class="form-input" required value="${escapeHtml(existing ? existing.title : '')}" placeholder="z. B. 2x Punkte-Turbo">
+        <input id="boosterTitleInput" class="form-input" required value="${escapeHtml(existing ? existing.title : '')}" placeholder="z. B. 2× Sterne-Turbo">
       </div>
       <div class="form-field">
         <label for="boosterDescInput">Beschreibung</label>
@@ -730,12 +720,12 @@ function openBoosterEditor(boosterId = null) {
         </div>
       </div>
       <div class="form-field" id="boosterBonusWrap">
-        <label for="boosterBonusInput">Extra-Punkte (°P)</label>
+        <label for="boosterBonusInput">Extra-Sterne (⭐)</label>
         <input id="boosterBonusInput" class="form-input" type="number" min="1" max="500" value="${existing ? existing.bonusPoints : 15}">
       </div>
       <label class="toggle-row">
         <input type="checkbox" id="boosterActiveInput" ${!existing || existing.active ? 'checked' : ''}>
-        <span>eCoupon ist aktiv</span>
+        <span>Booster ist aktiv</span>
       </label>
       <button type="submit" class="btn-3d btn-primary btn-block">Speichern</button>
     </form>
@@ -791,7 +781,7 @@ function openChildEditor(childId = null) {
       </div>
       ${existing ? '' : `
       <div class="form-field">
-        <label for="childStartPtsInput">Start-Punkte (°P)</label>
+        <label for="childStartPtsInput">Start-Sterne (⭐)</label>
         <input id="childStartPtsInput" class="form-input" type="number" min="0" max="5000" value="0">
       </div>`}
       <div class="form-field">
@@ -836,11 +826,11 @@ function openChildEditor(childId = null) {
 function openAdjustPointsModal(childId) {
   const child = state.children.find((c) => c.id === childId);
   if (!child) return;
-  openEditorModal(`Punkte für ${child.name}`, `
+  openEditorModal(`Sterne für ${child.name}`, `
     <form class="form-stack" id="adjustForm">
-      <p class="modal-desc" style="margin:0;">Aktueller Stand: <strong>${child.points} °P</strong>. Gib eine positive Zahl (Bonus) oder negative Zahl (Abzug) ein.</p>
+      <p class="modal-desc" style="margin:0;">Aktueller Stand: <strong>${child.points} ⭐</strong>. Gib eine positive Zahl (Bonus) oder negative Zahl (Abzug) ein.</p>
       <div class="form-field">
-        <label for="adjDeltaInput">Änderung (°P)</label>
+        <label for="adjDeltaInput">Änderung (⭐)</label>
         <input id="adjDeltaInput" class="form-input" type="number" required value="10">
       </div>
       <div class="form-field">
@@ -890,10 +880,6 @@ async function handleDelegatedClick(event) {
       break;
     case 'go-tab':
       activeTab = target.dataset.tab;
-      renderAll();
-      break;
-    case 'set-task-filter':
-      taskFilter = target.dataset.filter;
       renderAll();
       break;
     case 'set-parent-tab':
@@ -972,7 +958,7 @@ async function handleDelegatedClick(event) {
       openBoosterEditor(target.dataset.boosterId || null);
       break;
     case 'delete-booster':
-      if (confirm('Diesen eCoupon wirklich löschen?')) {
+      if (confirm('Diesen Booster wirklich löschen?')) {
         await dispatchAction({ type: 'delete_booster', boosterId: target.dataset.boosterId });
       }
       break;
@@ -1061,7 +1047,7 @@ async function handleDelegatedClick(event) {
     case 'copy-invite-link': {
       const link = buildInviteUrl(deviceConfig.syncUrl, deviceConfig.familyCode);
       if (navigator.share) {
-        navigator.share({ title: 'Couponia Familie', text: `Tritt unserer Couponia-Familie bei (${deviceConfig.familyCode}):`, url: link }).catch(() => {});
+        navigator.share({ title: 'Sternenplan Familie', text: `Tritt unserer Sternenplan-Familie bei (${deviceConfig.familyCode}):`, url: link }).catch(() => {});
       } else if (navigator.clipboard) {
         navigator.clipboard.writeText(link).then(() => showToast('🔗 Einladungslink kopiert!', 'success')).catch(() => {});
       } else {
@@ -1082,7 +1068,7 @@ async function handleDelegatedClick(event) {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `couponia-backup-${getLocalDateKey()}.json`;
+      a.download = `sternenplan-backup-${getLocalDateKey()}.json`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       showToast('💾 Backup heruntergeladen.', 'success');
@@ -1153,18 +1139,6 @@ async function init() {
     await saveDeviceConfig(deviceConfig);
     renderAll();
     if (deviceConfig.soundEnabled) playCoin();
-  });
-
-  document.getElementById('parentLockBtn')?.addEventListener('click', () => {
-    if (isParentUnlocked()) {
-      activeTab = 'parent';
-      renderAll();
-    } else {
-      openPinModal(() => {
-        activeTab = 'parent';
-        renderAll();
-      });
-    }
   });
 
   document.getElementById('syncPillBtn')?.addEventListener('click', async () => {

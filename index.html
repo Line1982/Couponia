@@ -6,9 +6,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="Couponia">
+  <meta name="apple-mobile-web-app-title" content="Sternenplan">
   <meta name="theme-color" content="#f4f0ff">
-  <title>Couponia · Familien-Punkte &amp; Belohnungen</title>
+  <title>Sternenplan · Aufgaben &amp; Sterne</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/x-icon" href="assets/favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
@@ -19,10 +19,10 @@
     <!-- Top Header -->
     <header class="app-header">
       <div class="header-top-row">
-        <div class="brand-pill" aria-label="Couponia">
-          <span class="brand-icon" aria-hidden="true">🎟️</span>
+        <div class="brand-pill" aria-label="Sternenplan">
+          <span class="brand-icon" aria-hidden="true">⭐</span>
           <div class="brand-text">
-            <span class="brand-title">Couponia</span>
+            <span class="brand-title">Sternenplan</span>
             <span class="brand-sub" id="familyNameLabel">Unsere Familie</span>
           </div>
         </div>
@@ -34,11 +34,6 @@
           </button>
           <button type="button" class="icon-pill" id="soundToggleBtn" title="Ton an/aus" aria-label="Ton umschalten">
             <span id="soundIcon">🔊</span>
-          </button>
-          <button type="button" class="lock-pill" id="parentLockBtn" title="Eltern-Modus">
-            <span id="parentLockIcon">🔒</span>
-            <span class="lock-label">Eltern</span>
-            <span class="nav-badge hidden" id="headerParentBadge">0</span>
           </button>
         </div>
       </div>
@@ -61,14 +56,14 @@
         <span class="dock-icon" aria-hidden="true">✅</span>
         <span class="dock-label">Aufgaben</span>
       </button>
-      <button type="button" class="dock-btn" data-tab="coupons">
-        <span class="dock-icon" aria-hidden="true">🎟️</span>
-        <span class="dock-label">Coupons</span>
-        <span class="nav-badge hidden" id="dockCouponsBadge">0</span>
+      <button type="button" class="dock-btn" data-tab="boosters">
+        <span class="dock-icon" aria-hidden="true">⚡</span>
+        <span class="dock-label">Booster</span>
       </button>
       <button type="button" class="dock-btn" data-tab="rewards">
         <span class="dock-icon" aria-hidden="true">🎁</span>
         <span class="dock-label">Prämien</span>
+        <span class="nav-badge hidden" id="dockRewardsBadge">0</span>
       </button>
       <button type="button" class="dock-btn" data-tab="history">
         <span class="dock-icon" aria-hidden="true">📜</span>

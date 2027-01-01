@@ -1,10 +1,10 @@
 /**
- * Service Worker for Couponia PWA.
+ * Service Worker for Sternenplan PWA.
  * Uses Network-First for static assets with offline cache fallback.
  * External API requests and local /api/ sync endpoints bypass the cache.
  */
 
-const CACHE_NAME = 'couponia-cache-v1.0.1';
+const CACHE_NAME = 'sternenplan-cache-v1.1.0';
 
 const ASSETS_TO_CACHE = [
   './',

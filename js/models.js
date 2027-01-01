@@ -1,6 +1,6 @@
 /**
  * Core data definitions, constants, pure-JS SHA-256 hashing, date/period helpers,
- * and default demo family factory for Couponia.
+ * and default demo family factory for Sternenplan.
  * Pure ES module shared between browser PWA and Node tests (no browser globals required).
  */
 
@@ -82,9 +82,9 @@ export const BOOSTER_EMOJIS = [
 ];
 
 export const RANKS = [
-  { min: 0, title: 'Punkte-Starter', emoji: '🌱' },
+  { min: 0, title: 'Sterne-Starter', emoji: '🌱' },
   { min: 50, title: 'Fleiß-Bienchen', emoji: '⭐' },
-  { min: 150, title: 'Coupon-Profi', emoji: '🏅' },
+  { min: 150, title: 'Aufgaben-Profi', emoji: '🏅' },
   { min: 350, title: 'Super-Sammler', emoji: '🚀' },
   { min: 700, title: 'Gold-Champion', emoji: '👑' },
   { min: 1200, title: 'Platin-Legende', emoji: '💎' }
@@ -247,7 +247,7 @@ export function generateFamilyCode() {
 }
 
 export function generateCouponCode() {
-  return `CPN-${randomChars(4)}`;
+  return `STR-${randomChars(4)}`;
 }
 
 export function normalizeFamilyCode(raw) {
@@ -404,7 +404,7 @@ export function createDefaultFamilyState(pin = '1234', familyName = 'Unsere Fami
       {
         id: 'task_dishwasher',
         title: 'Spülmaschine ausräumen',
-        description: 'Wer zuerst fertig ist, kassiert die Familien-Punkte!',
+        description: 'Wer zuerst fertig ist, holt sich die Sterne!',
         emoji: '🍽️',
         points: 20,
         recurrence: 'daily',
@@ -491,8 +491,8 @@ export function createDefaultFamilyState(pin = '1234', familyName = 'Unsere Fami
     boosters: [
       {
         id: 'boost_2x',
-        title: '2x Punkte-Turbo',
-        description: 'Aktivieren & bei der nächsten Aufgabe doppelte Punkte kassieren!',
+        title: '2× Sterne-Turbo',
+        description: 'Aktivieren & bei der nächsten Aufgabe doppelte Sterne sammeln!',
         emoji: '⚡',
         type: 'multiplier',
         multiplier: 2,
@@ -503,8 +503,8 @@ export function createDefaultFamilyState(pin = '1234', familyName = 'Unsere Fami
       },
       {
         id: 'boost_daily3',
-        title: 'Fleiß-Bonus +15 °P',
-        description: 'Schaffe 3 Aufgaben an einem Tag für 15 Extra-Punkte.',
+        title: 'Fleiß-Bonus +15 ⭐',
+        description: 'Schaffe 3 Aufgaben an einem Tag für 15 Extra-Sterne.',
         emoji: '🎯',
         type: 'daily_bonus',
         multiplier: 1,
@@ -515,8 +515,8 @@ export function createDefaultFamilyState(pin = '1234', familyName = 'Unsere Fami
       },
       {
         id: 'boost_streak5',
-        title: 'Serien-Star +25 °P',
-        description: 'Erreiche eine 5-Tage-Serie für den dicken Bonus!',
+        title: 'Serien-Star +25 ⭐',
+        description: 'Erreiche eine 5-Tage-Serie für den großen Bonus!',
         emoji: '🔥',
         type: 'streak_bonus',
         multiplier: 1,

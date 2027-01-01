@@ -1,7 +1,7 @@
 {
-  "name": "Couponia",
-  "short_name": "Couponia",
-  "description": "Familien-Punkte, Aufgaben, eCoupons & Belohnungen für iPhone und iPad",
+  "name": "Sternenplan",
+  "short_name": "Sternenplan",
+  "description": "Familien-Aufgaben, Sterne, Booster & Belohnungen für iPhone und iPad",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

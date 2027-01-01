@@ -1,5 +1,5 @@
 /**
- * Pure HTML rendering helpers for Couponia views.
+ * Pure HTML rendering helpers for Sternenplan views.
  * Every user-supplied value is strictly escaped via escapeHtml() to prevent XSS.
  */
 
@@ -42,7 +42,7 @@ export function renderChildSwitcher(state, activeChildId) {
       <button type="button" class="child-chip ${active}" data-action="select-child" data-child-id="${escapeHtml(child.id)}">
         <span class="child-chip-avatar">${escapeHtml(child.avatar)}</span>
         <span class="child-chip-name">${escapeHtml(child.name)}</span>
-        <span class="child-chip-pts">${Number(child.points) || 0} °P</span>
+        <span class="child-chip-pts">${Number(child.points) || 0} ⭐</span>
       </button>
     `;
   }).join('');
@@ -51,6 +51,9 @@ export function renderChildSwitcher(state, activeChildId) {
 export function renderHero(state, activeChild, dateKey, weekKey) {
   if (!activeChild) return '';
   const rank = getRankForPoints(activeChild.lifetimePoints);
+  const streakDays = Number(activeChild.streakDays) || 0;
+  const pts = Math.max(0, Number(activeChild.points) || 0);
+
   const wishlistReward = activeChild.wishlistRewardId
     ? (state.rewards || []).find((r) => r.id === activeChild.wishlistRewardId && r.active)
     : null;
@@ -60,102 +63,116 @@ export function renderHero(state, activeChild, dateKey, weekKey) {
     return { booster: b, status: st };
   }).filter((item) => item.status.status === 'activated');
 
-  const wishlistHtml = wishlistReward
+  const goalHtml = wishlistReward
     ? (() => {
       const cost = Math.max(1, Number(wishlistReward.cost) || 1);
-      const pts = Math.max(0, Number(activeChild.points) || 0);
       const pct = Math.min(100, Math.round((pts / cost) * 100));
       const remaining = Math.max(0, cost - pts);
       return `
-        <section class="wishlist-card">
-          <div class="wishlist-head">
-            <div class="wishlist-title-row">
-              <div class="wishlist-emoji">${escapeHtml(wishlistReward.emoji)}</div>
-              <div>
-                <div class="wishlist-kicker">Mein Wunschzettel</div>
-                <div class="wishlist-name">${escapeHtml(wishlistReward.title)}</div>
-              </div>
-            </div>
+        <div class="star-hero-goal">
+          <div class="star-hero-goal-row">
+            <span class="star-hero-goal-label">
+              <span class="star-hero-goal-emoji">${escapeHtml(wishlistReward.emoji)}</span>
+              <span class="star-hero-goal-title">${escapeHtml(wishlistReward.title)}</span>
+            </span>
             ${remaining === 0
-              ? `<button type="button" class="btn-3d btn-green btn-sm" data-action="open-redeem" data-reward-id="${escapeHtml(wishlistReward.id)}">Einlösen!</button>`
-              : `<button type="button" class="btn-3d btn-soft btn-sm" data-action="go-tab" data-tab="rewards">Prämien</button>`
-            }
+              ? `<button type="button" class="btn-3d btn-green btn-sm star-hero-goal-btn" data-action="open-redeem" data-reward-id="${escapeHtml(wishlistReward.id)}">Einlösen!</button>`
+              : `<span class="star-hero-goal-meta">${pts}/${cost} ⭐</span>`}
           </div>
-          <div class="wishlist-progress">
-            <div class="progress-track">
-              <div class="progress-fill" style="width:${pct}%"></div>
-            </div>
+          <div class="progress-track star-hero-track">
+            <div class="progress-fill" style="width:${pct}%"></div>
           </div>
-          <div class="wishlist-foot">
-            <span>${pts} / ${cost} °P (${pct}%)</span>
-            <span>${remaining === 0 ? '🎉 Geschafft!' : `Noch ${remaining} °P bis zum Ziel`}</span>
-          </div>
-        </section>
+        </div>
       `;
     })()
-    : `
-      <section class="wishlist-card">
-        <div class="wishlist-head">
-          <div class="wishlist-title-row">
-            <div class="wishlist-emoji">🎯</div>
-            <div>
-              <div class="wishlist-kicker">Sparziel wählen</div>
-              <div class="wishlist-name">Noch kein Wunsch ausgewählt</div>
-            </div>
-          </div>
-          <button type="button" class="btn-3d btn-soft btn-sm" data-action="go-tab" data-tab="rewards">Aussuchen</button>
-        </div>
-        <div class="wishlist-foot">
-          <span>Tippe bei einer Prämie auf ☆, um sie hier zu verfolgen!</span>
-        </div>
-      </section>
-    `;
+    : '';
 
   const boosterStripHtml = activeBoosters.length > 0
     ? `<div class="active-booster-strip">
         ${activeBoosters.map(({ booster, status }) => `
           <span class="booster-mini-pill">
             ${escapeHtml(booster.emoji)} ${escapeHtml(booster.title)}
-            ${booster.type === 'multiplier' ? '(bereit!)' : `(${status.progress}/${status.threshold})`}
+            ${booster.type === 'multiplier' ? '(bereit)' : `(${status.progress}/${status.threshold})`}
           </span>
         `).join('')}
       </div>`
     : '';
 
   return `
-    <div class="hero-grid">
-      <section class="payback-card">
-        <div class="payback-card-top">
-          <div class="payback-profile">
-            <div class="payback-avatar">${escapeHtml(activeChild.avatar)}</div>
-            <div>
-              <div class="payback-name">${escapeHtml(activeChild.name)}</div>
-              <div class="payback-label">Couponia Punktekarte</div>
-            </div>
-          </div>
-          <div class="streak-pill">🔥 ${Number(activeChild.streakDays) || 0} ${Number(activeChild.streakDays) === 1 ? 'Tag' : 'Tage'}</div>
-        </div>
-        <div class="payback-points-row">
-          <span class="payback-points">${Number(activeChild.points) || 0}</span>
-          <span class="payback-unit">°P</span>
-        </div>
-        <div class="rank-bar-wrap">
-          <div class="rank-meta">
-            <span>${escapeHtml(rank.current.emoji)} ${escapeHtml(rank.current.title)}</span>
-            <span>${rank.next ? `Noch ${rank.pointsToNext} °P → ${escapeHtml(rank.next.title)}` : 'Höchstes Level!'}</span>
-          </div>
-          <div class="progress-track">
-            <div class="progress-fill" style="width:${rank.progressPct}%"></div>
+    <section class="star-hero-card">
+      <div class="star-hero-top">
+        <div class="star-hero-profile">
+          <div class="star-hero-avatar">${escapeHtml(activeChild.avatar)}</div>
+          <div class="star-hero-id">
+            <div class="star-hero-name">${escapeHtml(activeChild.name)}</div>
+            <div class="star-hero-meta">${escapeHtml(rank.current.emoji)} ${escapeHtml(rank.current.title)}${streakDays > 0 ? ` · 🔥 ${streakDays} T.` : ''}</div>
           </div>
         </div>
-      </section>
-      ${wishlistHtml}
-    </div>
+        <div class="star-hero-balance">
+          <span class="star-hero-points">${pts}</span>
+          <span class="star-hero-unit" aria-label="Sterne">⭐</span>
+        </div>
+      </div>
+      ${goalHtml}
+    </section>
     ${boosterStripHtml}
   `;
 }
 
-export function renderTasksView(state, activeChild, dateKey, weekKey, taskFilter) {
+function renderTaskCard(task, st, activeMultiplier) {
+  const isAvailable = st.status === 'available';
+  const isBoosted = isAvailable && activeMultiplier > 1;
+  const displayPts = isBoosted
+    ? Math.round(Number(task.points) * activeMultiplier)
+    : Number(task.points);
+
+  const cardClass = st.status === 'completed_by_me'
+    ? 'is-done'
+    : st.status === 'pending_by_me'
+      ? 'is-pending'
+      : st.status === 'claimed_by_other'
+        ? 'is-claimed'
+        : '';
+
+  let hintHtml = '';
+  if (task.requiresApproval) {
+    hintHtml = '<span class="tag approval">👀 Eltern-OK</span>';
+  } else if (task.assignment === 'who_first') {
+    hintHtml = '<span class="tag who-first">⚡ Wer zuerst</span>';
+  }
+
+  let actionBtn = '';
+  if (isAvailable) {
+    actionBtn = `<button type="button" class="btn-3d btn-green btn-sm" data-action="complete-task" data-task-id="${escapeHtml(task.id)}">
+      ${task.requiresApproval ? '✓ Melden' : '✓ Erledigt!'}
+    </button>`;
+  } else if (st.status === 'completed_by_me') {
+    actionBtn = `<span class="tag tag-done">✅ Geschafft!</span>`;
+  } else if (st.status === 'pending_by_me') {
+    actionBtn = `<span class="tag tag-pending">⏳ Wartet auf Eltern</span>`;
+  } else {
+    actionBtn = `<span class="tag">🏃 ${escapeHtml(st.claimedByChildName)} war schneller</span>`;
+  }
+
+  return `
+    <article class="task-card ${cardClass}">
+      <div class="task-top">
+        <div class="task-emoji-box">${escapeHtml(task.emoji)}</div>
+        <div class="task-info">
+          <h3 class="task-title">${escapeHtml(task.title)}</h3>
+          ${task.description ? `<p class="task-desc">${escapeHtml(task.description)}</p>` : ''}
+          ${hintHtml ? `<div class="tag-row">${hintHtml}</div>` : ''}
+        </div>
+      </div>
+      <div class="task-bottom">
+        <span class="points-chip ${isBoosted ? 'boosted' : ''}">+${displayPts} ⭐${isBoosted ? ` · ${activeMultiplier}×` : ''}</span>
+        ${actionBtn}
+      </div>
+    </article>
+  `;
+}
+
+export function renderTasksView(state, activeChild, dateKey, weekKey) {
   const activeMultiplierBooster = (state.boosters || []).find((b) => {
     if (!b.active || b.type !== 'multiplier') return false;
     return getChildBoosterStatus(state, b, activeChild.id, dateKey, weekKey).status === 'activated';
@@ -170,120 +187,79 @@ export function renderTasksView(state, activeChild, dateKey, weekKey, taskFilter
     return true;
   });
 
-  const filtered = taskFilter === 'all'
-    ? assignedTasks
-    : assignedTasks.filter((t) => t.recurrence === taskFilter);
-
-  const enriched = filtered.map((task) => ({
+  const enriched = assignedTasks.map((task) => ({
     task,
     st: getTaskStatusForChild(state, task, activeChild.id, dateKey, weekKey)
   }));
 
-  const order = { available: 0, pending_by_me: 1, claimed_by_other: 2, completed_by_me: 3 };
-  enriched.sort((a, b) => (order[a.st.status] ?? 9) - (order[b.st.status] ?? 9));
+  const openTasks = enriched.filter((x) => x.st.status === 'available' || x.st.status === 'pending_by_me');
+  const openOrder = { available: 0, pending_by_me: 1 };
+  openTasks.sort((a, b) => (openOrder[a.st.status] ?? 9) - (openOrder[b.st.status] ?? 9));
 
-  const openCount = enriched.filter((x) => x.st.status === 'available').length;
+  const doneTasks = enriched.filter((x) => x.st.status === 'completed_by_me' || x.st.status === 'claimed_by_other');
+  const availableCount = openTasks.filter((x) => x.st.status === 'available').length;
 
-  const cardsHtml = enriched.length === 0
-    ? `<div class="empty-state"><span class="empty-emoji">🌟</span>Keine Aufgaben in dieser Kategorie.</div>`
-    : `<div class="card-grid grid-3">
-      ${enriched.map(({ task, st }) => {
-        const displayPts = activeMultiplier > 1 && st.status === 'available'
-          ? Math.round(Number(task.points) * activeMultiplier)
-          : Number(task.points);
-        const cardClass = st.status === 'completed_by_me'
-          ? 'is-done'
-          : st.status === 'pending_by_me'
-            ? 'is-pending'
-            : st.status === 'claimed_by_other'
-              ? 'is-claimed'
-              : '';
-
-        let actionBtn = '';
-        if (st.status === 'available') {
-          actionBtn = `<button type="button" class="btn-3d btn-green" data-action="complete-task" data-task-id="${escapeHtml(task.id)}">
-            ${task.requiresApproval ? '✓ Melden' : '✓ Erledigt!'}
-          </button>`;
-        } else if (st.status === 'completed_by_me') {
-          actionBtn = `<span class="tag" style="background:#d1fae5;color:#065f46;">✅ Geschafft!</span>`;
-        } else if (st.status === 'pending_by_me') {
-          actionBtn = `<span class="tag" style="background:#fef3c7;color:#92400e;">⏳ Wartet auf Eltern</span>`;
-        } else {
-          actionBtn = `<span class="tag">🏃 ${escapeHtml(st.claimedByChildName)} war schneller</span>`;
-        }
-
-        return `
-          <article class="task-card ${cardClass}">
-            <div class="task-top">
-              <div class="task-emoji-box">${escapeHtml(task.emoji)}</div>
-              <div class="task-info">
-                <h3 class="task-title">${escapeHtml(task.title)}</h3>
-                ${task.description ? `<p class="task-desc">${escapeHtml(task.description)}</p>` : ''}
-                <div class="tag-row">
-                  <span class="tag">${escapeHtml(getRecurrenceLabel(task.recurrence))}</span>
-                  ${task.assignment === 'who_first' ? '<span class="tag who-first">⚡ Wer zuerst kommt</span>' : ''}
-                  ${task.requiresApproval ? '<span class="tag approval">👀 Eltern-OK</span>' : ''}
-                  ${activeMultiplier > 1 && st.status === 'available' ? `<span class="tag boost">${activeMultiplier}x Turbo aktiv!</span>` : ''}
-                </div>
-              </div>
-            </div>
-            <div class="task-bottom">
-              <span class="points-chip ${activeMultiplier > 1 && st.status === 'available' ? 'boosted' : ''}">+${displayPts} °P</span>
-              ${actionBtn}
-            </div>
-          </article>
-        `;
-      }).join('')}
+  let openHtml = '';
+  if (assignedTasks.length === 0) {
+    openHtml = `<div class="empty-state"><span class="empty-emoji">🌟</span>Aktuell keine Aufgaben angelegt.</div>`;
+  } else if (openTasks.length === 0) {
+    openHtml = `<div class="empty-state empty-celebrate"><span class="empty-emoji">🌟</span>Alles erledigt!</div>`;
+  } else {
+    openHtml = `<div class="card-grid grid-3">
+      ${openTasks.map(({ task, st }) => renderTaskCard(task, st, activeMultiplier)).join('')}
     </div>`;
+  }
+
+  const doneHtml = doneTasks.length > 0
+    ? `
+      <div class="done-divider"><span>Geschafft (${doneTasks.length})</span></div>
+      <div class="card-grid grid-3">
+        ${doneTasks.map(({ task, st }) => renderTaskCard(task, st, 1)).join('')}
+      </div>
+    `
+    : '';
 
   return `
     <div class="section-header">
       <h2 class="section-title">✅ Aufgaben</h2>
-      <span class="section-pill">${openCount} offen</span>
+      <span class="section-pill">${availableCount} offen</span>
     </div>
-    <div class="filter-bar">
-      ${[
-        ['all', 'Alle'],
-        ['daily', 'Täglich'],
-        ['weekly', 'Wöchentlich'],
-        ['once', 'Einmalig']
-      ].map(([id, label]) => `
-        <button type="button" class="filter-chip ${taskFilter === id ? 'active' : ''}" data-action="set-task-filter" data-filter="${id}">${label}</button>
-      `).join('')}
-    </div>
-    ${cardsHtml}
+    ${openHtml}
+    ${doneHtml}
   `;
 }
 
-export function renderCouponsView(state, activeChild, dateKey, weekKey, isParentUnlocked) {
+export function renderBoostersView(state, activeChild, dateKey, weekKey) {
   const boosters = (state.boosters || []).filter((b) => b.active);
-  const myVouchers = (state.vouchers || []).filter((v) => v.childId === activeChild.id);
-  const activeVouchers = myVouchers.filter((v) => v.status === 'active');
-  const pastVouchers = myVouchers.filter((v) => v.status !== 'active').slice(0, 12);
+  const statuses = boosters.map((b) => ({
+    booster: b,
+    st: getChildBoosterStatus(state, b, activeChild.id, dateKey, weekKey)
+  }));
+  const activatedCount = statuses.filter((item) => item.st.status === 'activated').length;
+  const pillText = activatedCount > 0 ? `${activatedCount} aktiv` : `${boosters.length} verfügbar`;
 
   const boosterHtml = boosters.length === 0
-    ? `<div class="empty-state"><span class="empty-emoji">⚡</span>Aktuell keine eCoupons verfügbar.</div>`
+    ? `<div class="empty-state"><span class="empty-emoji">⚡</span>Aktuell keine Booster verfügbar.</div>`
     : `<div class="card-grid grid-3">
-      ${boosters.map((b) => {
-        const st = getChildBoosterStatus(state, b, activeChild.id, dateKey, weekKey);
+      ${statuses.map(({ booster: b, st }) => {
         const cls = st.status === 'activated' ? 'activated' : st.status === 'used' ? 'used' : '';
         let actionHtml = '';
         if (st.status === 'available') {
           actionHtml = `<button type="button" class="btn-3d btn-primary btn-sm" data-action="activate-booster" data-booster-id="${escapeHtml(b.id)}">Aktivieren</button>`;
         } else if (st.status === 'activated') {
           actionHtml = b.type === 'multiplier'
-            ? `<span class="tag" style="background:#d1fae5;color:#065f46;">✅ Bereit für nächste Aufgabe</span>`
-            : `<span class="tag" style="background:#d1fae5;color:#065f46;">Aktiv: ${st.progress}/${st.threshold}</span>`;
+            ? `<span class="tag tag-done">✅ Bereit für nächste Aufgabe</span>`
+            : `<span class="tag tag-done">Aktiv: ${st.progress}/${st.threshold}</span>`;
         } else {
-          actionHtml = `<span class="tag">✓ Eingelöst</span>`;
+          actionHtml = `<span class="tag">✓ Genutzt</span>`;
         }
         return `
-          <article class="coupon-card ${cls}">
-            <div class="coupon-top">
-              <div class="coupon-badge-icon">${escapeHtml(b.emoji)}</div>
-              <div>
+          <article class="booster-card ${cls}">
+            <div class="booster-top">
+              <div class="booster-badge-icon">${escapeHtml(b.emoji)}</div>
+              <div class="task-info">
                 <h3 class="task-title">${escapeHtml(b.title)}</h3>
-                <p class="task-desc">${escapeHtml(b.description)}</p>
+                ${b.description ? `<p class="task-desc">${escapeHtml(b.description)}</p>` : ''}
               </div>
             </div>
             <div class="task-bottom">
@@ -295,82 +271,73 @@ export function renderCouponsView(state, activeChild, dateKey, weekKey, isParent
       }).join('')}
     </div>`;
 
-  const renderVoucherCard = (v) => {
-    const cls = v.status === 'active'
-      ? 'voucher-active'
-      : v.status === 'redeemed'
-        ? 'voucher-redeemed'
-        : 'voucher-refunded';
-    const stamp = v.status === 'redeemed'
-      ? `<div class="stamp-badge">✓ EINGELÖST</div>`
-      : v.status === 'refunded'
-        ? `<div class="stamp-badge refunded">ERSTATTET</div>`
-        : '';
-
-    return `
-      <article class="coupon-card ${cls}">
-        ${stamp}
-        <div class="coupon-top">
-          <div class="coupon-badge-icon">${escapeHtml(v.rewardEmoji)}</div>
-          <div>
-            <h3 class="task-title">${escapeHtml(v.rewardTitle)}</h3>
-            <p class="task-desc">${v.cost} °P · ${escapeHtml(formatShortDateTime(v.createdAt))}</p>
-          </div>
-        </div>
-        <div class="coupon-barcode" aria-hidden="true"></div>
-        <div class="voucher-code-row">
-          <span>${escapeHtml(v.code)}</span>
-          ${v.status === 'active'
-            ? (isParentUnlocked
-              ? `<button type="button" class="btn-3d btn-green btn-sm" data-action="stamp-voucher" data-voucher-id="${escapeHtml(v.id)}">Entwerten</button>`
-              : `<button type="button" class="btn-3d btn-amber btn-sm" data-action="show-voucher" data-voucher-id="${escapeHtml(v.id)}">Zeigen</button>`)
-            : `<span>${escapeHtml(formatShortDateTime(v.redeemedAt))}</span>`}
-        </div>
-      </article>
-    `;
-  };
-
   return `
     <div class="section-header">
-      <h2 class="section-title">⚡ eCoupon-Booster</h2>
-      <span class="section-pill">Wie Payback</span>
+      <h2 class="section-title">⚡ Booster</h2>
+      <span class="section-pill">${pillText}</span>
     </div>
     ${boosterHtml}
-
-    <div class="section-header" style="margin-top:18px;">
-      <h2 class="section-title">🎟️ Meine Kassen-Coupons</h2>
-      <span class="section-pill">${activeVouchers.length} aktiv</span>
-    </div>
-    ${activeVouchers.length === 0
-      ? `<div class="empty-state"><span class="empty-emoji">🎁</span>Noch keine aktiven Gutscheine. Tausche Punkte im Shop ein!</div>`
-      : `<div class="card-grid">${activeVouchers.map(renderVoucherCard).join('')}</div>`}
-
-    ${pastVouchers.length > 0 ? `
-      <div class="section-header" style="margin-top:18px;">
-        <h2 class="section-title">✅ Schon eingelöst</h2>
-      </div>
-      <div class="card-grid">${pastVouchers.map(renderVoucherCard).join('')}</div>
-    ` : ''}
   `;
 }
 
-export function renderRewardsView(state, activeChild) {
-  const rewards = (state.rewards || []).filter((r) => r.active);
-  const childPts = Math.max(0, Number(activeChild.points) || 0);
-
-  if (rewards.length === 0) {
-    return `
-      <div class="section-header"><h2 class="section-title">🎁 Prämien-Shop</h2></div>
-      <div class="empty-state"><span class="empty-emoji">🛒</span>Noch keine Prämien angelegt.</div>
-    `;
-  }
+function renderVoucherCard(v, isParentUnlocked) {
+  const cls = v.status === 'active'
+    ? 'voucher-active'
+    : v.status === 'redeemed'
+      ? 'voucher-redeemed'
+      : 'voucher-refunded';
+  const stamp = v.status === 'redeemed'
+    ? `<div class="stamp-badge">✓ EINGELÖST</div>`
+    : v.status === 'refunded'
+      ? `<div class="stamp-badge refunded">ERSTATTET</div>`
+      : '';
 
   return `
-    <div class="section-header">
-      <h2 class="section-title">🎁 Prämien-Shop</h2>
-      <span class="section-pill">Du hast ${childPts} °P</span>
-    </div>
-    <div class="card-grid grid-3">
+    <article class="voucher-card ${cls}">
+      ${stamp}
+      <div class="booster-top">
+        <div class="booster-badge-icon">${escapeHtml(v.rewardEmoji)}</div>
+        <div class="task-info">
+          <h3 class="task-title">${escapeHtml(v.rewardTitle)}</h3>
+          <p class="task-desc">${v.cost} ⭐ · ${escapeHtml(formatShortDateTime(v.createdAt))}</p>
+        </div>
+      </div>
+      <div class="voucher-code-row">
+        <span class="voucher-code">${escapeHtml(v.code)}</span>
+        ${v.status === 'active'
+          ? (isParentUnlocked
+            ? `<button type="button" class="btn-3d btn-green btn-sm" data-action="stamp-voucher" data-voucher-id="${escapeHtml(v.id)}">Entwerten</button>`
+            : `<button type="button" class="btn-3d btn-amber btn-sm" data-action="show-voucher" data-voucher-id="${escapeHtml(v.id)}">Zeigen</button>`)
+          : `<span class="voucher-date">${escapeHtml(formatShortDateTime(v.redeemedAt))}</span>`}
+      </div>
+    </article>
+  `;
+}
+
+export function renderRewardsView(state, activeChild, isParentUnlocked = false) {
+  const rewards = (state.rewards || []).filter((r) => r.active);
+  const childPts = Math.max(0, Number(activeChild.points) || 0);
+  const myVouchers = (state.vouchers || []).filter((v) => v.childId === activeChild.id);
+  const activeVouchers = myVouchers.filter((v) => v.status === 'active');
+  const pastVouchers = myVouchers.filter((v) => v.status !== 'active').slice(0, 12);
+
+  const activeVouchersHtml = activeVouchers.length > 0
+    ? `
+      <section class="vouchers-section">
+        <div class="section-header">
+          <h2 class="section-title">🎟️ Meine Gutscheine</h2>
+          <span class="section-pill">${activeVouchers.length} offen</span>
+        </div>
+        <div class="card-grid grid-3">
+          ${activeVouchers.map((v) => renderVoucherCard(v, isParentUnlocked)).join('')}
+        </div>
+      </section>
+    `
+    : '';
+
+  const rewardsHtml = rewards.length === 0
+    ? `<div class="empty-state"><span class="empty-emoji">🛒</span>Noch keine Prämien angelegt.</div>`
+    : `<div class="card-grid grid-3">
       ${rewards.map((r) => {
         const cost = Math.max(1, Number(r.cost) || 1);
         const canAfford = childPts >= cost;
@@ -380,14 +347,14 @@ export function renderRewardsView(state, activeChild) {
         return `
           <article class="reward-card ${isWishlist ? 'is-wishlist' : ''}">
             <div class="reward-top">
-              <div class="task-top" style="flex:1;">
+              <div class="task-top" style="flex:1;min-width:0;">
                 <div class="task-emoji-box">${escapeHtml(r.emoji)}</div>
                 <div class="task-info">
                   <h3 class="task-title">${escapeHtml(r.title)}</h3>
                   ${r.description ? `<p class="task-desc">${escapeHtml(r.description)}</p>` : ''}
                 </div>
               </div>
-              <button type="button" class="wishlist-toggle-btn ${isWishlist ? 'active' : ''}" data-action="toggle-wishlist" data-reward-id="${escapeHtml(r.id)}" title="Als Wunschziel merken">
+              <button type="button" class="wishlist-toggle-btn ${isWishlist ? 'active' : ''}" data-action="toggle-wishlist" data-reward-id="${escapeHtml(r.id)}" title="Als Sparziel merken" aria-label="Als Sparziel merken">
                 ${isWishlist ? '⭐' : '☆'}
               </button>
             </div>
@@ -395,28 +362,71 @@ export function renderRewardsView(state, activeChild) {
               <div class="reward-progress-fill" style="width:${pct}%"></div>
             </div>
             <div class="task-bottom">
-              <span class="reward-cost">${cost} °P</span>
+              <span class="reward-cost">${cost} ⭐</span>
               ${canAfford
                 ? `<button type="button" class="btn-3d btn-primary btn-sm" data-action="open-redeem" data-reward-id="${escapeHtml(r.id)}">Einlösen</button>`
-                : `<span class="tag">Noch ${missing} °P</span>`}
+                : `<span class="tag">Noch ${missing} ⭐</span>`}
             </div>
           </article>
         `;
       }).join('')}
+    </div>`;
+
+  const pastVouchersHtml = pastVouchers.length > 0
+    ? `
+      <details class="past-vouchers-details">
+        <summary>Bereits eingelöst (${pastVouchers.length})</summary>
+        <div class="card-grid grid-3" style="margin-top:10px;">
+          ${pastVouchers.map((v) => renderVoucherCard(v, isParentUnlocked)).join('')}
+        </div>
+      </details>
+    `
+    : '';
+
+  return `
+    ${activeVouchersHtml}
+    <div class="section-header" ${activeVouchers.length > 0 ? 'style="margin-top:8px;"' : ''}>
+      <h2 class="section-title">🎁 Prämien</h2>
+      <span class="section-pill">Du hast ${childPts} ⭐</span>
     </div>
+    ${rewardsHtml}
+    ${pastVouchersHtml}
   `;
 }
 
 export function renderHistoryView(state, activeChild, isParentUnlocked) {
+  const rank = getRankForPoints(activeChild.lifetimePoints);
+  const lifetime = Math.max(0, Number(activeChild.lifetimePoints) || 0);
   const entries = (state.ledger || []).filter((l) => l.childId === activeChild.id);
+
+  const rankCardHtml = `
+    <section class="rank-card">
+      <div class="rank-card-top">
+        <div class="rank-card-title">
+          <span class="rank-card-emoji">${escapeHtml(rank.current.emoji)}</span>
+          <div>
+            <div class="rank-card-name">${escapeHtml(rank.current.title)}</div>
+            <div class="rank-card-sub">Gesamt gesammelt: ${lifetime} ⭐</div>
+          </div>
+        </div>
+        <span class="section-pill">${rank.next ? `Noch ${rank.pointsToNext} ⭐ → ${escapeHtml(rank.next.title)}` : 'Höchster Rang!'}</span>
+      </div>
+      <div class="reward-progress-bar">
+        <div class="reward-progress-fill" style="width:${rank.progressPct}%"></div>
+      </div>
+    </section>
+  `;
+
   if (entries.length === 0) {
     return `
-      <div class="section-header"><h2 class="section-title">📜 Punkte-Verlauf</h2></div>
-      <div class="empty-state"><span class="empty-emoji">✨</span>Hier erscheinen alle gesammelten Punkte und eingelösten Prämien.</div>
+      ${rankCardHtml}
+      <div class="section-header"><h2 class="section-title">📜 Verlauf von ${escapeHtml(activeChild.name)}</h2></div>
+      <div class="empty-state"><span class="empty-emoji">✨</span>Hier erscheinen alle gesammelten Sterne und eingelösten Prämien.</div>
     `;
   }
 
   return `
+    ${rankCardHtml}
     <div class="section-header">
       <h2 class="section-title">📜 Verlauf von ${escapeHtml(activeChild.name)}</h2>
       <span class="section-pill">${entries.length} Einträge</span>
@@ -425,7 +435,7 @@ export function renderHistoryView(state, activeChild, isParentUnlocked) {
       ${entries.map((entry) => {
         const delta = Number(entry.pointsDelta) || 0;
         const deltaCls = delta > 0 ? 'pos' : delta < 0 ? 'neg' : 'zero';
-        const deltaText = delta > 0 ? `+${delta} °P` : `${delta} °P`;
+        const deltaText = delta > 0 ? `+${delta} ⭐` : `${delta} ⭐`;
         const canUndo = isParentUnlocked && entry.type === 'task_earned' && !entry.reverted;
         return `
           <div class="ledger-item ${entry.reverted ? 'reverted' : ''}">
@@ -462,17 +472,20 @@ export function renderParentView(state, parentTab, isParentUnlocked, deviceConfi
   const activeVouchers = (state.vouchers || []).filter((v) => v.status === 'active');
 
   const tabsHtml = `
-    <div class="parent-tabs">
-      ${[
-        ['approvals', `Freigaben (${pending.length + activeVouchers.length})`],
-        ['tasks', 'Aufgaben'],
-        ['rewards', 'Prämien'],
-        ['boosters', 'eCoupons'],
-        ['children', 'Kinder'],
-        ['settings', 'Sync & PIN']
-      ].map(([id, label]) => `
-        <button type="button" class="parent-tab-btn ${parentTab === id ? 'active' : ''}" data-action="set-parent-tab" data-parent-tab="${id}">${label}</button>
-      `).join('')}
+    <div class="parent-tabs-row">
+      <div class="parent-tabs">
+        ${[
+          ['approvals', `Freigaben (${pending.length + activeVouchers.length})`],
+          ['tasks', 'Aufgaben'],
+          ['rewards', 'Prämien'],
+          ['boosters', 'Booster'],
+          ['children', 'Kinder'],
+          ['settings', 'Sync & PIN']
+        ].map(([id, label]) => `
+          <button type="button" class="parent-tab-btn ${parentTab === id ? 'active' : ''}" data-action="set-parent-tab" data-parent-tab="${id}">${label}</button>
+        `).join('')}
+      </div>
+      <button type="button" class="btn-3d btn-soft btn-sm parent-lock-btn" data-action="lock-parent" title="Eltern-Modus sperren" aria-label="Eltern-Modus sperren">🔒</button>
     </div>
   `;
 
@@ -496,7 +509,7 @@ export function renderParentView(state, parentTab, isParentUnlocked, deviceConfi
                   <div class="ledger-emoji">${escapeHtml(task ? task.emoji : '⭐')}</div>
                   <div class="ledger-info">
                     <div class="ledger-title">${escapeHtml(task ? task.title : 'Aufgabe')}</div>
-                    <div class="ledger-meta">${escapeHtml(child ? `${child.avatar} ${child.name}` : 'Kind')} · +${task ? task.points : 0} °P</div>
+                    <div class="ledger-meta">${escapeHtml(child ? `${child.avatar} ${child.name}` : 'Kind')} · +${task ? task.points : 0} ⭐</div>
                   </div>
                 </div>
                 <div class="parent-row-actions">
@@ -509,11 +522,11 @@ export function renderParentView(state, parentTab, isParentUnlocked, deviceConfi
         </div>`}
 
       <div class="section-header" style="margin-top:18px;">
-        <h2 class="section-title">🎟️ Offene Kassen-Coupons</h2>
+        <h2 class="section-title">🎟️ Offene Gutscheine</h2>
         <span class="section-pill">${activeVouchers.length} aktiv</span>
       </div>
       ${activeVouchers.length === 0
-        ? `<div class="empty-state">Keine offenen Coupons zum Entwerten.</div>`
+        ? `<div class="empty-state">Keine offenen Gutscheine zum Entwerten.</div>`
         : `<div class="ledger-list">
           ${activeVouchers.map((v) => {
             const child = childrenMap.get(v.childId);
@@ -523,12 +536,12 @@ export function renderParentView(state, parentTab, isParentUnlocked, deviceConfi
                   <div class="ledger-emoji">${escapeHtml(v.rewardEmoji)}</div>
                   <div class="ledger-info">
                     <div class="ledger-title">${escapeHtml(v.rewardTitle)}</div>
-                    <div class="ledger-meta">${escapeHtml(child ? `${child.avatar} ${child.name}` : 'Kind')} · ${escapeHtml(v.code)} · ${v.cost} °P</div>
+                    <div class="ledger-meta">${escapeHtml(child ? `${child.avatar} ${child.name}` : 'Kind')} · ${escapeHtml(v.code)} · ${v.cost} ⭐</div>
                   </div>
                 </div>
                 <div class="parent-row-actions">
                   <button type="button" class="btn-3d btn-green btn-sm" data-action="stamp-voucher" data-voucher-id="${escapeHtml(v.id)}">✓ Einlösen</button>
-                  <button type="button" class="btn-3d btn-soft btn-sm" data-action="refund-voucher" data-voucher-id="${escapeHtml(v.id)}" title="Punkte erstatten">↩️</button>
+                  <button type="button" class="btn-3d btn-soft btn-sm" data-action="refund-voucher" data-voucher-id="${escapeHtml(v.id)}" title="Sterne erstatten">↩️</button>
                 </div>
               </div>
             `;
@@ -548,7 +561,7 @@ export function renderParentView(state, parentTab, isParentUnlocked, deviceConfi
               <div class="ledger-emoji">${escapeHtml(t.emoji)}</div>
               <div class="ledger-info">
                 <div class="ledger-title">${escapeHtml(t.title)}</div>
-                <div class="ledger-meta">+${t.points} °P · ${escapeHtml(getRecurrenceLabel(t.recurrence))}${t.assignment === 'who_first' ? ' · Wer zuerst' : ''}${t.requiresApproval ? ' · Eltern-OK' : ''}${t.active ? '' : ' · (Pausiert)'}</div>
+                <div class="ledger-meta">+${t.points} ⭐ · ${escapeHtml(getRecurrenceLabel(t.recurrence))}${t.assignment === 'who_first' ? ' · Wer zuerst' : ''}${t.requiresApproval ? ' · Eltern-OK' : ''}${t.active ? '' : ' · (Pausiert)'}</div>
               </div>
             </div>
             <div class="parent-row-actions">
@@ -572,7 +585,7 @@ export function renderParentView(state, parentTab, isParentUnlocked, deviceConfi
               <div class="ledger-emoji">${escapeHtml(r.emoji)}</div>
               <div class="ledger-info">
                 <div class="ledger-title">${escapeHtml(r.title)}</div>
-                <div class="ledger-meta">${r.cost} °P${r.active ? '' : ' · (Pausiert)'}</div>
+                <div class="ledger-meta">${r.cost} ⭐${r.active ? '' : ' · (Pausiert)'}</div>
               </div>
             </div>
             <div class="parent-row-actions">
@@ -586,7 +599,7 @@ export function renderParentView(state, parentTab, isParentUnlocked, deviceConfi
   } else if (parentTab === 'boosters') {
     bodyHtml = `
       <div class="section-header">
-        <h2 class="section-title">⚡ eCoupons verwalten</h2>
+        <h2 class="section-title">⚡ Booster verwalten</h2>
         <button type="button" class="btn-3d btn-primary btn-sm" data-action="edit-booster">+ Neu</button>
       </div>
       <div class="ledger-list">
@@ -596,7 +609,7 @@ export function renderParentView(state, parentTab, isParentUnlocked, deviceConfi
               <div class="ledger-emoji">${escapeHtml(b.emoji)}</div>
               <div class="ledger-info">
                 <div class="ledger-title">${escapeHtml(b.title)}</div>
-                <div class="ledger-meta">${escapeHtml(getRecurrenceLabel(b.recurrence || 'daily'))} · ${b.type === 'multiplier' ? `${b.multiplier}x Punkte` : `+${b.bonusPoints} °P ab ${b.threshold}`}${b.active ? '' : ' · (Pausiert)'}</div>
+                <div class="ledger-meta">${escapeHtml(getRecurrenceLabel(b.recurrence || 'daily'))} · ${b.type === 'multiplier' ? `${b.multiplier}× Sterne` : `+${b.bonusPoints} ⭐ ab ${b.threshold}`}${b.active ? '' : ' · (Pausiert)'}</div>
               </div>
             </div>
             <div class="parent-row-actions">
@@ -620,11 +633,11 @@ export function renderParentView(state, parentTab, isParentUnlocked, deviceConfi
               <div class="ledger-emoji">${escapeHtml(c.avatar)}</div>
               <div class="ledger-info">
                 <div class="ledger-title">${escapeHtml(c.name)}</div>
-                <div class="ledger-meta">${c.points} °P · Gesamt: ${c.lifetimePoints} °P · Serie: ${c.streakDays || 0} T.</div>
+                <div class="ledger-meta">${c.points} ⭐ · Gesamt: ${c.lifetimePoints} ⭐ · Serie: ${c.streakDays || 0} T.</div>
               </div>
             </div>
             <div class="parent-row-actions">
-              <button type="button" class="btn-3d btn-green btn-sm" data-action="adjust-points" data-child-id="${escapeHtml(c.id)}" title="Punkte anpassen">±°P</button>
+              <button type="button" class="btn-3d btn-green btn-sm" data-action="adjust-points" data-child-id="${escapeHtml(c.id)}" title="Sterne anpassen">±⭐</button>
               <button type="button" class="btn-3d btn-soft btn-sm" data-action="edit-child" data-child-id="${escapeHtml(c.id)}">✏️</button>
               ${state.children.length > 1 ? `<button type="button" class="btn-3d btn-rose btn-sm" data-action="delete-child" data-child-id="${escapeHtml(c.id)}">🗑️</button>` : ''}
             </div>
@@ -650,7 +663,7 @@ export function renderParentView(state, parentTab, isParentUnlocked, deviceConfi
       <div class="settings-card" style="margin-top:12px;">
         <h3 style="margin:0;font-size:16px;font-weight:900;">☁️ Geräte-Synchronisation (Cloudflare / WLAN)</h3>
         <p class="modal-desc" style="margin:0;">
-          Verbinde alle iPhones &amp; iPads per Familien-Code. Ohne URL nutzt Couponia lokal im WLAN automatisch den Python-Dev-Server (falls aktiv).
+          Verbinde alle iPhones &amp; iPads per Familien-Code. Ohne URL nutzt Sternenplan lokal im WLAN automatisch den Python-Dev-Server (falls aktiv).
         </p>
         <div class="form-field">
           <label for="cfgSyncUrl">Sync-URL (z. B. Cloudflare Worker)</label>

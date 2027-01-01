@@ -1,5 +1,5 @@
 /**
- * Couponia Multi-Device Sync Worker (Cloudflare Workers + KV).
+ * Sternenplan Multi-Device Sync Worker (Cloudflare Workers + KV).
  * Zero external dependencies. Authoritative server-side domain engine & parent PIN enforcement.
  *
  * Required binding in Cloudflare Dashboard / wrangler.toml:
@@ -33,9 +33,9 @@ const MAX_LEDGER_ENTRIES = 250;
 const MAX_COMPLETIONS = 500;
 
 const RANKS = [
-  { min: 0, title: 'Punkte-Starter', emoji: '🌱' },
+  { min: 0, title: 'Sterne-Starter', emoji: '🌱' },
   { min: 50, title: 'Fleiß-Bienchen', emoji: '⭐' },
-  { min: 150, title: 'Coupon-Profi', emoji: '🏅' },
+  { min: 150, title: 'Aufgaben-Profi', emoji: '🏅' },
   { min: 350, title: 'Super-Sammler', emoji: '🚀' },
   { min: 700, title: 'Gold-Champion', emoji: '👑' },
   { min: 1200, title: 'Platin-Legende', emoji: '💎' }
@@ -115,7 +115,7 @@ function generateId(prefix = 'id') {
 }
 
 function generateCouponCode() {
-  return `CPN-${randomChars(4)}`;
+  return `STR-${randomChars(4)}`;
 }
 
 function normalizeFamilyCode(raw) {
@@ -369,10 +369,10 @@ function applyAction(inputState, action, context) {
       const child = state.children.find((c) => c.id === action.childId);
       const booster = state.boosters.find((b) => b.id === action.boosterId && b.active);
       if (!child) return fail('Kind nicht gefunden.', 404);
-      if (!booster) return fail('eCoupon nicht gefunden oder inaktiv.', 404);
+      if (!booster) return fail('Booster nicht gefunden oder inaktiv.', 404);
       const st = getBoosterStatus(state, booster, child.id, context.dateKey, context.weekKey);
-      if (st.status === 'activated') return fail('Dieser eCoupon ist schon aktiviert!', 409);
-      if (st.status === 'used') return fail('Dieser eCoupon wurde schon genutzt.', 409);
+      if (st.status === 'activated') return fail('Dieser Booster ist schon aktiviert!', 409);
+      if (st.status === 'used') return fail('Dieser Booster wurde schon genutzt.', 409);
       state.activeBoosters.push({
         id: generateId('ab'),
         boosterId: booster.id,
@@ -392,7 +392,7 @@ function applyAction(inputState, action, context) {
       if (!child) return fail('Kind nicht gefunden.', 404);
       if (!reward) return fail('Prämie nicht gefunden oder inaktiv.', 404);
       const cost = Math.max(1, Math.round(Number(reward.cost) || 1));
-      if ((Number(child.points) || 0) < cost) return fail(`Es fehlen noch ${cost - (Number(child.points) || 0)} °P.`, 400);
+      if ((Number(child.points) || 0) < cost) return fail(`Es fehlen noch ${cost - (Number(child.points) || 0)} ⭐.`, 400);
       child.points = Math.max(0, (Number(child.points) || 0) - cost);
       const voucher = {
         id: generateId('vch'),
@@ -415,7 +415,7 @@ function applyAction(inputState, action, context) {
         emoji: reward.emoji || '🎁',
         pointsDelta: -cost,
         voucherId: voucher.id,
-        note: `Coupon ${voucher.code}`
+        note: `Gutschein ${voucher.code}`
       });
       effect = { type: 'voucher_created', childId: child.id, voucher };
       break;
@@ -475,8 +475,8 @@ function applyAction(inputState, action, context) {
 
     case 'stamp_voucher': {
       const voucher = state.vouchers.find((v) => v.id === action.voucherId);
-      if (!voucher) return fail('Coupon nicht gefunden.', 404);
-      if (voucher.status !== 'active') return fail('Dieser Coupon ist nicht mehr aktiv.', 409);
+      if (!voucher) return fail('Gutschein nicht gefunden.', 404);
+      if (voucher.status !== 'active') return fail('Dieser Gutschein ist nicht mehr aktiv.', 409);
       voucher.status = 'redeemed';
       voucher.redeemedAt = context.nowIso;
       pushLedger(state, {
@@ -487,7 +487,7 @@ function applyAction(inputState, action, context) {
         emoji: '✅',
         pointsDelta: 0,
         voucherId: voucher.id,
-        note: `Coupon ${voucher.code}`
+        note: `Gutschein ${voucher.code}`
       });
       effect = { type: 'voucher_stamped', voucher };
       break;
@@ -495,8 +495,8 @@ function applyAction(inputState, action, context) {
 
     case 'refund_voucher': {
       const voucher = state.vouchers.find((v) => v.id === action.voucherId);
-      if (!voucher) return fail('Coupon nicht gefunden.', 404);
-      if (voucher.status !== 'active') return fail('Nur aktive Coupons können erstattet werden.', 409);
+      if (!voucher) return fail('Gutschein nicht gefunden.', 404);
+      if (voucher.status !== 'active') return fail('Nur aktive Gutscheine können erstattet werden.', 409);
       const child = state.children.find((c) => c.id === voucher.childId);
       voucher.status = 'refunded';
       voucher.redeemedAt = context.nowIso;
@@ -509,7 +509,7 @@ function applyAction(inputState, action, context) {
         emoji: '↩️',
         pointsDelta: Number(voucher.cost) || 0,
         voucherId: voucher.id,
-        note: `Coupon ${voucher.code}`
+        note: `Gutschein ${voucher.code}`
       });
       effect = { type: 'voucher_refunded', voucher };
       break;
@@ -545,14 +545,14 @@ function applyAction(inputState, action, context) {
       const child = state.children.find((c) => c.id === action.childId);
       if (!child) return fail('Kind nicht gefunden.', 404);
       const delta = Math.round(Number(action.delta) || 0);
-      if (delta === 0) return fail('Bitte eine Punktzahl ungleich 0 eingeben.', 400);
+      if (delta === 0) return fail('Bitte eine Sterne-Anzahl ungleich 0 eingeben.', 400);
       child.points = Math.max(0, (Number(child.points) || 0) + delta);
       if (delta > 0) child.lifetimePoints = Math.max(0, (Number(child.lifetimePoints) || 0) + delta);
       pushLedger(state, {
         createdAt: context.nowIso,
         childId: child.id,
         type: 'manual_adjust',
-        title: String(action.reason || '').trim() || (delta > 0 ? 'Eltern-Bonus' : 'Punkte-Abzug'),
+        title: String(action.reason || '').trim() || (delta > 0 ? 'Eltern-Bonus' : 'Sterne-Abzug'),
         emoji: delta > 0 ? '🎁' : '⚖️',
         pointsDelta: delta,
         note: 'Von Eltern angepasst'
@@ -696,7 +696,7 @@ function applyAction(inputState, action, context) {
 
     case 'delete_booster': {
       const idx = state.boosters.findIndex((b) => b.id === action.boosterId);
-      if (idx === -1) return fail('eCoupon nicht gefunden.', 404);
+      if (idx === -1) return fail('Booster nicht gefunden.', 404);
       state.boosters.splice(idx, 1);
       state.activeBoosters = state.activeBoosters.filter((ab) => ab.boosterId !== action.boosterId);
       effect = { type: 'booster_deleted' };

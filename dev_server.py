@@ -1,5 +1,5 @@
 """
-Local Development & WLAN Sync Server for Couponia PWA.
+Local Development & WLAN Sync Server for Sternenplan PWA.
 Serves static files from the project root and exposes the exact same /api/family/*
 sync contract as the Cloudflare Worker, backed by data/local_sync.json.
 """
@@ -52,9 +52,9 @@ PARENT_ACTION_TYPES = {
 }
 
 RANKS = [
-    {"min": 0, "title": "Punkte-Starter", "emoji": "🌱"},
+    {"min": 0, "title": "Sterne-Starter", "emoji": "🌱"},
     {"min": 50, "title": "Fleiß-Bienchen", "emoji": "⭐"},
-    {"min": 150, "title": "Coupon-Profi", "emoji": "🏅"},
+    {"min": 150, "title": "Aufgaben-Profi", "emoji": "🏅"},
     {"min": 350, "title": "Super-Sammler", "emoji": "🚀"},
     {"min": 700, "title": "Gold-Champion", "emoji": "👑"},
     {"min": 1200, "title": "Platin-Legende", "emoji": "💎"},
@@ -301,11 +301,11 @@ def apply_action(input_state: dict[str, Any], action: dict[str, Any], date_key: 
         child = next((c for c in state["children"] if c["id"] == action.get("childId")), None)
         booster = next((b for b in state["boosters"] if b["id"] == action.get("boosterId") and b.get("active")), None)
         if not child or not booster:
-            return {"ok": False, "status": 404, "error": "Kind oder eCoupon nicht gefunden."}
+            return {"ok": False, "status": 404, "error": "Kind oder Booster nicht gefunden."}
         p_key = get_period_key(booster.get("recurrence", "daily"), date_key, week_key)
         existing = next((ab for ab in state["activeBoosters"] if ab["boosterId"] == booster["id"] and ab["childId"] == child["id"] and ab["periodKey"] == p_key), None)
         if existing:
-            return {"ok": False, "status": 409, "error": "Dieser eCoupon ist schon aktiviert oder genutzt."}
+            return {"ok": False, "status": 409, "error": "Dieser Booster ist schon aktiviert oder genutzt."}
         state["activeBoosters"].append({"id": gen_id("ab"), "boosterId": booster["id"], "childId": child["id"], "periodKey": p_key, "status": "activated", "activatedAt": now_iso, "usedAt": None})
         effect = {"type": "booster_activated", "childId": child["id"], "boosterTitle": booster["title"], "boosterEmoji": booster.get("emoji", "⚡")}
 
@@ -316,11 +316,11 @@ def apply_action(input_state: dict[str, Any], action: dict[str, Any], date_key: 
             return {"ok": False, "status": 404, "error": "Kind oder Prämie nicht gefunden."}
         cost = max(1, int(reward.get("cost", 1)))
         if int(child.get("points", 0)) < cost:
-            return {"ok": False, "status": 400, "error": f"Es fehlen noch {cost - int(child.get('points', 0))} °P."}
+            return {"ok": False, "status": 400, "error": f"Es fehlen noch {cost - int(child.get('points', 0))} ⭐."}
         child["points"] = max(0, int(child.get("points", 0)) - cost)
-        voucher = {"id": gen_id("vch"), "code": f"CPN-{random_chars(4)}", "childId": child["id"], "rewardId": reward["id"], "rewardTitle": reward["title"], "rewardEmoji": reward.get("emoji", "🎁"), "cost": cost, "status": "active", "createdAt": now_iso, "redeemedAt": None}
+        voucher = {"id": gen_id("vch"), "code": f"STR-{random_chars(4)}", "childId": child["id"], "rewardId": reward["id"], "rewardTitle": reward["title"], "rewardEmoji": reward.get("emoji", "🎁"), "cost": cost, "status": "active", "createdAt": now_iso, "redeemedAt": None}
         state["vouchers"].insert(0, voucher)
-        push_ledger(state, {"createdAt": now_iso, "childId": child["id"], "type": "reward_redeemed", "title": reward["title"], "emoji": reward.get("emoji", "🎁"), "pointsDelta": -cost, "voucherId": voucher["id"], "note": f"Coupon {voucher['code']}"})
+        push_ledger(state, {"createdAt": now_iso, "childId": child["id"], "type": "reward_redeemed", "title": reward["title"], "emoji": reward.get("emoji", "🎁"), "pointsDelta": -cost, "voucherId": voucher["id"], "note": f"Gutschein {voucher['code']}"})
         effect = {"type": "voucher_created", "childId": child["id"], "voucher": voucher}
 
     elif a_type == "set_wishlist":
@@ -361,22 +361,22 @@ def apply_action(input_state: dict[str, Any], action: dict[str, Any], date_key: 
     elif a_type == "stamp_voucher":
         v = next((x for x in state["vouchers"] if x["id"] == action.get("voucherId")), None)
         if not v or v["status"] != "active":
-            return {"ok": False, "status": 409, "error": "Coupon nicht aktiv."}
+            return {"ok": False, "status": 409, "error": "Gutschein nicht aktiv."}
         v["status"] = "redeemed"
         v["redeemedAt"] = now_iso
-        push_ledger(state, {"createdAt": now_iso, "childId": v["childId"], "type": "voucher_stamped", "title": f"Eingelöst: {v['rewardTitle']}", "emoji": "✅", "pointsDelta": 0, "voucherId": v["id"], "note": f"Coupon {v['code']}"})
+        push_ledger(state, {"createdAt": now_iso, "childId": v["childId"], "type": "voucher_stamped", "title": f"Eingelöst: {v['rewardTitle']}", "emoji": "✅", "pointsDelta": 0, "voucherId": v["id"], "note": f"Gutschein {v['code']}"})
         effect = {"type": "voucher_stamped", "voucher": v}
 
     elif a_type == "refund_voucher":
         v = next((x for x in state["vouchers"] if x["id"] == action.get("voucherId")), None)
         if not v or v["status"] != "active":
-            return {"ok": False, "status": 409, "error": "Nur aktive Coupons erstattbar."}
+            return {"ok": False, "status": 409, "error": "Nur aktive Gutscheine erstattbar."}
         v["status"] = "refunded"
         v["redeemedAt"] = now_iso
         child = next((c for c in state["children"] if c["id"] == v["childId"]), None)
         if child:
             child["points"] = max(0, int(child.get("points", 0)) + int(v.get("cost", 0)))
-        push_ledger(state, {"createdAt": now_iso, "childId": v["childId"], "type": "voucher_refunded", "title": f"Erstattet: {v['rewardTitle']}", "emoji": "↩️", "pointsDelta": int(v.get("cost", 0)), "voucherId": v["id"], "note": f"Coupon {v['code']}"})
+        push_ledger(state, {"createdAt": now_iso, "childId": v["childId"], "type": "voucher_refunded", "title": f"Erstattet: {v['rewardTitle']}", "emoji": "↩️", "pointsDelta": int(v.get("cost", 0)), "voucherId": v["id"], "note": f"Gutschein {v['code']}"})
         effect = {"type": "voucher_refunded", "voucher": v}
 
     elif a_type == "undo_ledger":
@@ -402,7 +402,7 @@ def apply_action(input_state: dict[str, Any], action: dict[str, Any], date_key: 
         child["points"] = max(0, int(child.get("points", 0)) + delta)
         if delta > 0:
             child["lifetimePoints"] = max(0, int(child.get("lifetimePoints", 0)) + delta)
-        push_ledger(state, {"createdAt": now_iso, "childId": child["id"], "type": "manual_adjust", "title": str(action.get("reason") or "").strip() or ("Eltern-Bonus" if delta > 0 else "Punkte-Abzug"), "emoji": "🎁" if delta > 0 else "⚖️", "pointsDelta": delta, "note": "Von Eltern angepasst"})
+        push_ledger(state, {"createdAt": now_iso, "childId": child["id"], "type": "manual_adjust", "title": str(action.get("reason") or "").strip() or ("Eltern-Bonus" if delta > 0 else "Sterne-Abzug"), "emoji": "🎁" if delta > 0 else "⚖️", "pointsDelta": delta, "note": "Von Eltern angepasst"})
         effect = {"type": "points_adjusted", "delta": delta, "childName": child["name"]}
 
     elif a_type == "upsert_child":
@@ -662,7 +662,7 @@ def main() -> None:
     lan_ip = get_local_ip()
 
     print("=" * 62)
-    print(" 🎟️  Couponia PWA Local Dev & WLAN Sync Server")
+    print(" ⭐  Sternenplan PWA Local Dev & WLAN Sync Server")
     print("=" * 62)
     print(f" • PC Browser:      http://localhost:{PORT}")
     print(f" • iPhone / iPad:   http://{lan_ip}:{PORT}")
