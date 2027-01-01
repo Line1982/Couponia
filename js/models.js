@@ -105,6 +105,7 @@ export const PARENT_ACTION_TYPES = new Set([
   'delete_reward',
   'upsert_booster',
   'delete_booster',
+  'update_bonuses',
   'update_settings',
   'replace_state'
 ]);
@@ -490,21 +491,9 @@ export function createDefaultFamilyState(pin = '1234', familyName = 'Unsere Fami
     ],
     boosters: [
       {
-        id: 'boost_2x',
-        title: '2× Sterne-Turbo',
-        description: 'Aktivieren & bei der nächsten Aufgabe doppelte Sterne sammeln!',
-        emoji: '⚡',
-        type: 'multiplier',
-        multiplier: 2,
-        threshold: 1,
-        bonusPoints: 0,
-        recurrence: 'daily',
-        active: true
-      },
-      {
         id: 'boost_daily3',
-        title: 'Fleiß-Bonus +15 ⭐',
-        description: 'Schaffe 3 Aufgaben an einem Tag für 15 Extra-Sterne.',
+        title: 'Fleiß-Bonus',
+        description: 'Mehrere Aufgaben an einem Tag erledigen für Extra-Sterne.',
         emoji: '🎯',
         type: 'daily_bonus',
         multiplier: 1,
@@ -515,8 +504,8 @@ export function createDefaultFamilyState(pin = '1234', familyName = 'Unsere Fami
       },
       {
         id: 'boost_streak5',
-        title: 'Serien-Star +25 ⭐',
-        description: 'Erreiche eine 5-Tage-Serie für den großen Bonus!',
+        title: 'Serien-Bonus',
+        description: 'Mehrere Tage in Folge aktiv bleiben für Extra-Sterne.',
         emoji: '🔥',
         type: 'streak_bonus',
         multiplier: 1,

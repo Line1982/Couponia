@@ -819,29 +819,114 @@ button, input, select, textarea {
   width: 100%;
 }
 
-/* Active Booster Strip */
-.active-booster-strip {
+/* Bonus Status Cards (Child Tasks View) */
+.bonus-status-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.bonus-status-grid.single {
+  grid-template-columns: 1fr;
+}
+
+.bonus-status-card {
+  background: var(--bg-card-grad);
+  border-radius: var(--radius-md);
+  padding: 11px 13px;
+  border: 1.5px solid var(--border-subtle);
+  box-shadow: var(--shadow-tile);
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
 }
 
-.booster-mini-pill {
-  background: linear-gradient(135deg, #fef08a 0%, #fde047 100%);
-  color: #713f12;
-  border: 1.5px solid #f59e0b;
-  border-radius: var(--radius-full);
-  padding: 6px 12px;
-  font-size: 12px;
-  font-weight: 900;
-  display: inline-flex;
+.bonus-status-card.is-done {
+  border-color: rgba(16, 185, 129, 0.55);
+  background: linear-gradient(180deg, #ecfdf5 0%, #d1fae5 100%);
+}
+
+.bonus-status-top {
+  display: flex;
   align-items: center;
-  gap: 5px;
-  box-shadow: 0 6px 14px -4px rgba(245, 158, 11, 0.4);
+  justify-content: space-between;
+  gap: 6px;
 }
 
-/* Clean Booster & Voucher Cards */
-.booster-card,
+.bonus-status-title {
+  font-size: 13px;
+  font-weight: 900;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bonus-status-reward {
+  font-size: 11px;
+  font-weight: 900;
+  color: var(--accent-dark);
+  background: var(--accent-soft);
+  padding: 2px 7px;
+  border-radius: var(--radius-full);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.bonus-status-card.is-done .bonus-status-reward {
+  color: #065f46;
+  background: rgba(255, 255, 255, 0.78);
+}
+
+.bonus-progress-track {
+  height: 7px;
+  border-radius: var(--radius-full);
+  background: var(--bg-well);
+  overflow: hidden;
+  box-shadow: var(--shadow-well);
+}
+
+.bonus-progress-fill {
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: var(--hero-grad);
+  transition: width 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bonus-status-card.is-done .bonus-progress-fill {
+  background: linear-gradient(90deg, #10b981 0%, #059669 100%);
+}
+
+.bonus-status-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.bonus-status-meta {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bonus-status-card.is-done .bonus-status-meta {
+  color: #065f46;
+}
+
+.bonus-config-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+/* Clean Voucher Cards */
 .voucher-card {
   position: relative;
   background: var(--bg-card-grad);
@@ -855,12 +940,6 @@ button, input, select, textarea {
   overflow: hidden;
 }
 
-.booster-card.activated {
-  border-color: #10b981;
-  background: linear-gradient(180deg, #ecfdf5 0%, #d1fae5 100%);
-}
-
-.booster-card.used,
 .voucher-card.voucher-redeemed {
   opacity: 0.72;
   border-color: #cbd5e1;
@@ -1288,7 +1367,7 @@ button, input, select, textarea {
   border-radius: 26px;
   padding: 6px;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 4px;
   box-shadow:
     0 18px 36px -10px rgba(15, 23, 42, 0.2),

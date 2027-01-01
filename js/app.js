@@ -6,7 +6,6 @@
 
 import {
   AVATAR_CHOICES,
-  BOOSTER_EMOJIS,
   CHILD_THEMES,
   PARENT_ACTION_TYPES,
   REWARD_EMOJIS,
@@ -50,10 +49,8 @@ import {
 } from './fx_service.js';
 import {
   escapeHtml,
-  renderBoostersView,
   renderChildSwitcher,
   renderHero,
-  renderHistoryView,
   renderParentView,
   renderRewardsView,
   renderTasksView
@@ -185,17 +182,15 @@ function renderAll() {
       : renderHero(state, activeChild, dateKey, weekKey);
   }
 
-  if (view && activeChild) {
-    if (activeTab === 'tasks') {
-      view.innerHTML = renderTasksView(state, activeChild, dateKey, weekKey);
-    } else if (activeTab === 'boosters') {
-      view.innerHTML = renderBoostersView(state, activeChild, dateKey, weekKey);
-    } else if (activeTab === 'rewards') {
-      view.innerHTML = renderRewardsView(state, activeChild, unlocked);
-    } else if (activeTab === 'history') {
-      view.innerHTML = renderHistoryView(state, activeChild, unlocked);
-    } else if (activeTab === 'parent') {
-      view.innerHTML = renderParentView(state, parentTab, unlocked, deviceConfig);
+  if (view) {
+    if (activeTab === 'parent') {
+      view.innerHTML = renderParentView(state, parentTab, unlocked, deviceConfig, activeChild);
+    } else if (activeChild) {
+      if (activeTab === 'tasks') {
+        view.innerHTML = renderTasksView(state, activeChild, dateKey, weekKey);
+      } else if (activeTab === 'rewards') {
+        view.innerHTML = renderRewardsView(state, activeChild, unlocked);
+      }
     }
   }
 
@@ -209,7 +204,7 @@ function renderAll() {
 function handleActionEffect(effect, originEl = null) {
   if (!effect) return;
   if (effect.type === 'earned') {
-    const bonusText = effect.boosterBonus > 0 ? ` (inkl. +${effect.boosterBonus} Booster!)` : '';
+    const bonusText = effect.boosterBonus > 0 ? ` (inkl. +${effect.boosterBonus} Bonus!)` : '';
     showPointsBurst(`+${effect.pointsEarned} ⭐`, originEl);
     if (effect.leveledUp) {
       playFanfare();
@@ -218,7 +213,7 @@ function handleActionEffect(effect, originEl = null) {
     } else if (effect.boosterBonus > 0) {
       playFanfare();
       launchConfetti('big');
-      showToast(`⚡ BOOSTER! +${effect.pointsEarned} ⭐${bonusText}`, 'success');
+      showToast(`🌟 BONUS! +${effect.pointsEarned} ⭐${bonusText}`, 'success');
     } else {
       playCoin();
       launchConfetti('normal');
@@ -246,6 +241,8 @@ function handleActionEffect(effect, originEl = null) {
     showToast(effect.rewardTitle ? `⭐ Sparziel: ${effect.rewardTitle}` : 'Sparziel entfernt.', 'info');
   } else if (effect.type === 'ledger_reverted') {
     showToast(`↩️ Aufgabe rückgängig gemacht (${effect.pointsDelta} ⭐).`, 'info');
+  } else if (effect.type === 'bonuses_updated') {
+    showToast('✅ Bonus-Aktionen gespeichert!', 'success');
   } else if (effect.type === 'settings_updated') {
     showToast('✅ Einstellungen gespeichert!', 'success');
   }
@@ -669,98 +666,6 @@ function openRewardEditor(rewardId = null) {
   });
 }
 
-function openBoosterEditor(boosterId = null) {
-  const existing = boosterId ? state.boosters.find((b) => b.id === boosterId) : null;
-  const emoji = existing ? existing.emoji : '⚡';
-  const type = existing ? existing.type : 'multiplier';
-
-  openEditorModal(existing ? 'Booster bearbeiten' : 'Neuer Booster', `
-    <form class="form-stack" id="boosterForm">
-      <div class="form-field">
-        <label>Symbol</label>
-        <input type="hidden" id="boosterEmojiInput" value="${escapeHtml(emoji)}">
-        <div class="emoji-picker" data-target="boosterEmojiInput">
-          ${BOOSTER_EMOJIS.map((em) => `<button type="button" class="emoji-opt ${em === emoji ? 'selected' : ''}" data-emoji="${em}">${em}</button>`).join('')}
-        </div>
-      </div>
-      <div class="form-field">
-        <label for="boosterTitleInput">Titel</label>
-        <input id="boosterTitleInput" class="form-input" required value="${escapeHtml(existing ? existing.title : '')}" placeholder="z. B. 2× Sterne-Turbo">
-      </div>
-      <div class="form-field">
-        <label for="boosterDescInput">Beschreibung</label>
-        <input id="boosterDescInput" class="form-input" value="${escapeHtml(existing ? existing.description : '')}">
-      </div>
-      <div class="form-row-2">
-        <div class="form-field">
-          <label for="boosterTypeInput">Typ</label>
-          <select id="boosterTypeInput" class="form-select">
-            <option value="multiplier" ${type === 'multiplier' ? 'selected' : ''}>Multiplikator (2x/3x)</option>
-            <option value="daily_bonus" ${type === 'daily_bonus' ? 'selected' : ''}>Tages-Bonus</option>
-            <option value="streak_bonus" ${type === 'streak_bonus' ? 'selected' : ''}>Serien-Bonus</option>
-          </select>
-        </div>
-        <div class="form-field">
-          <label for="boosterRecurrenceInput">Gültigkeit</label>
-          <select id="boosterRecurrenceInput" class="form-select">
-            <option value="daily" ${!existing || existing.recurrence === 'daily' ? 'selected' : ''}>Täglich</option>
-            <option value="weekly" ${existing && existing.recurrence === 'weekly' ? 'selected' : ''}>Wöchentlich</option>
-            <option value="once" ${existing && existing.recurrence === 'once' ? 'selected' : ''}>Einmalig</option>
-          </select>
-        </div>
-      </div>
-      <div class="form-row-2">
-        <div class="form-field" id="boosterMultWrap">
-          <label for="boosterMultInput">Faktor (z. B. 2)</label>
-          <input id="boosterMultInput" class="form-input" type="number" min="2" max="5" value="${existing ? existing.multiplier : 2}">
-        </div>
-        <div class="form-field" id="boosterThreshWrap">
-          <label for="boosterThreshInput">Ziel-Anzahl</label>
-          <input id="boosterThreshInput" class="form-input" type="number" min="1" max="30" value="${existing ? existing.threshold : 3}">
-        </div>
-      </div>
-      <div class="form-field" id="boosterBonusWrap">
-        <label for="boosterBonusInput">Extra-Sterne (⭐)</label>
-        <input id="boosterBonusInput" class="form-input" type="number" min="1" max="500" value="${existing ? existing.bonusPoints : 15}">
-      </div>
-      <label class="toggle-row">
-        <input type="checkbox" id="boosterActiveInput" ${!existing || existing.active ? 'checked' : ''}>
-        <span>Booster ist aktiv</span>
-      </label>
-      <button type="submit" class="btn-3d btn-primary btn-block">Speichern</button>
-    </form>
-  `);
-  const body = document.getElementById('editorModalBody');
-  wireEmojiPicker(body);
-  const toggleFields = () => {
-    const t = document.getElementById('boosterTypeInput').value;
-    document.getElementById('boosterMultWrap').classList.toggle('hidden', t !== 'multiplier');
-    document.getElementById('boosterThreshWrap').classList.toggle('hidden', t === 'multiplier');
-    document.getElementById('boosterBonusWrap').classList.toggle('hidden', t === 'multiplier');
-  };
-  toggleFields();
-  document.getElementById('boosterTypeInput').addEventListener('change', toggleFields);
-  document.getElementById('boosterForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const ok = await dispatchAction({
-      type: 'upsert_booster',
-      booster: {
-        id: existing ? existing.id : undefined,
-        emoji: document.getElementById('boosterEmojiInput').value,
-        title: document.getElementById('boosterTitleInput').value,
-        description: document.getElementById('boosterDescInput').value,
-        type: document.getElementById('boosterTypeInput').value,
-        recurrence: document.getElementById('boosterRecurrenceInput').value,
-        multiplier: Number(document.getElementById('boosterMultInput').value),
-        threshold: Number(document.getElementById('boosterThreshInput').value),
-        bonusPoints: Number(document.getElementById('boosterBonusInput').value),
-        active: document.getElementById('boosterActiveInput').checked
-      }
-    });
-    if (ok) closeEditorModal();
-  });
-}
-
 function openChildEditor(childId = null) {
   const existing = childId ? state.children.find((c) => c.id === childId) : null;
   const avatar = existing ? existing.avatar : '🦊';
@@ -902,11 +807,20 @@ async function handleDelegatedClick(event) {
         await dispatchAction({ type: 'complete_task', childId: activeChild.id, taskId: target.dataset.taskId }, { originEl: target });
       }
       break;
-    case 'activate-booster':
-      if (activeChild) {
-        await dispatchAction({ type: 'activate_booster', childId: activeChild.id, boosterId: target.dataset.boosterId });
-      }
+    case 'save-bonuses': {
+      const dailyBonus = {
+        active: Boolean(document.getElementById('cfgDailyActive')?.checked),
+        threshold: Number(document.getElementById('cfgDailyThreshold')?.value || 3),
+        bonusPoints: Number(document.getElementById('cfgDailyPoints')?.value || 15)
+      };
+      const streakBonus = {
+        active: Boolean(document.getElementById('cfgStreakActive')?.checked),
+        threshold: Number(document.getElementById('cfgStreakThreshold')?.value || 5),
+        bonusPoints: Number(document.getElementById('cfgStreakPoints')?.value || 25)
+      };
+      await dispatchAction({ type: 'update_bonuses', dailyBonus, streakBonus });
       break;
+    }
     case 'open-redeem':
       openRedeemConfirmModal(target.dataset.rewardId);
       break;
@@ -952,14 +866,6 @@ async function handleDelegatedClick(event) {
     case 'delete-reward':
       if (confirm('Diese Prämie wirklich löschen?')) {
         await dispatchAction({ type: 'delete_reward', rewardId: target.dataset.rewardId });
-      }
-      break;
-    case 'edit-booster':
-      openBoosterEditor(target.dataset.boosterId || null);
-      break;
-    case 'delete-booster':
-      if (confirm('Diesen Booster wirklich löschen?')) {
-        await dispatchAction({ type: 'delete_booster', boosterId: target.dataset.boosterId });
       }
       break;
     case 'edit-child':

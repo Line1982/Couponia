@@ -23,6 +23,7 @@ const PARENT_ACTION_TYPES = new Set([
   'delete_reward',
   'upsert_booster',
   'delete_booster',
+  'update_bonuses',
   'update_settings',
   'replace_state'
 ]);
@@ -243,40 +244,37 @@ function awardTaskCompletion(state, child, task, context, periodKey) {
 
   const completionsToday = state.completions.filter((c) => c.childId === child.id && c.dateKey === dateKey).length;
 
-  let multiplierApplied = false;
-  for (const ab of state.activeBoosters) {
-    if (ab.childId !== child.id || ab.status !== 'activated') continue;
-    const booster = state.boosters.find((b) => b.id === ab.boosterId && b.active);
-    if (!booster || ab.periodKey !== getPeriodKey(booster.recurrence || 'daily', dateKey, weekKey)) continue;
-    if (booster.type === 'multiplier' && !multiplierApplied) {
-      const mult = Math.max(2, Number(booster.multiplier) || 2);
-      const extra = basePoints * (mult - 1);
-      boosterBonus += extra;
-      pointsEarned += extra;
-      ab.status = 'used';
-      ab.usedAt = nowIso;
-      multiplierApplied = true;
-      triggeredBoosters.push({ id: booster.id, title: booster.title, emoji: booster.emoji, extra });
-    }
-  }
-
-  for (const ab of state.activeBoosters) {
-    if (ab.childId !== child.id || ab.status !== 'activated') continue;
-    const booster = state.boosters.find((b) => b.id === ab.boosterId && b.active);
-    if (!booster || ab.periodKey !== getPeriodKey(booster.recurrence || 'daily', dateKey, weekKey)) continue;
+  // Automatically evaluate active daily_bonus & streak_bonus rules (no manual activation needed)
+  for (const booster of state.boosters) {
+    if (!booster || !booster.active) continue;
+    if (booster.type !== 'daily_bonus' && booster.type !== 'streak_bonus') continue;
+    const defaultRecurrence = booster.type === 'streak_bonus' ? 'weekly' : 'daily';
+    const expectedPeriod = getPeriodKey(booster.recurrence || defaultRecurrence, dateKey, weekKey);
+    const existingRec = state.activeBoosters.find(
+      (ab) => ab.boosterId === booster.id && ab.childId === child.id && ab.periodKey === expectedPeriod
+    );
+    if (existingRec && existingRec.status === 'used') continue;
     const threshold = Math.max(1, Number(booster.threshold) || 1);
     const bonusPts = Math.max(1, Math.round(Number(booster.bonusPoints) || 10));
-    if (booster.type === 'daily_bonus' && completionsToday >= threshold) {
+    const metDaily = booster.type === 'daily_bonus' && completionsToday >= threshold;
+    const metStreak = booster.type === 'streak_bonus' && (Number(child.streakDays) || 0) >= threshold;
+    if (metDaily || metStreak) {
       boosterBonus += bonusPts;
       pointsEarned += bonusPts;
-      ab.status = 'used';
-      ab.usedAt = nowIso;
-      triggeredBoosters.push({ id: booster.id, title: booster.title, emoji: booster.emoji, extra: bonusPts });
-    } else if (booster.type === 'streak_bonus' && (Number(child.streakDays) || 0) >= threshold) {
-      boosterBonus += bonusPts;
-      pointsEarned += bonusPts;
-      ab.status = 'used';
-      ab.usedAt = nowIso;
+      if (existingRec) {
+        existingRec.status = 'used';
+        existingRec.usedAt = nowIso;
+      } else {
+        state.activeBoosters.push({
+          id: generateId('ab'),
+          boosterId: booster.id,
+          childId: child.id,
+          periodKey: expectedPeriod,
+          status: 'used',
+          activatedAt: nowIso,
+          usedAt: nowIso
+        });
+      }
       triggeredBoosters.push({ id: booster.id, title: booster.title, emoji: booster.emoji, extra: bonusPts });
     }
   }
@@ -295,7 +293,7 @@ function awardTaskCompletion(state, child, task, context, periodKey) {
     boosterBonus,
     taskId: task.id,
     completionId,
-    note: triggeredBoosters.length ? `Booster: ${triggeredBoosters.map((b) => b.title).join(', ')}` : ''
+    note: triggeredBoosters.length ? `Bonus: ${triggeredBoosters.map((b) => b.title).join(', ')}` : ''
   });
 
   const newRank = getRankForPoints(child.lifetimePoints);
@@ -526,7 +524,27 @@ function applyAction(inputState, action, context) {
         child.points = Math.max(0, (Number(child.points) || 0) - deduction);
         child.lifetimePoints = Math.max(0, (Number(child.lifetimePoints) || 0) - deduction);
       }
-      if (entry.completionId) state.completions = state.completions.filter((c) => c.id !== entry.completionId);
+      let removedDateKey = null;
+      if (entry.completionId) {
+        const removed = state.completions.find((c) => c.id === entry.completionId);
+        removedDateKey = removed ? removed.dateKey : null;
+        state.completions = state.completions.filter((c) => c.id !== entry.completionId);
+      }
+      if (removedDateKey && Number(entry.boosterBonus) > 0) {
+        const completionsToday = state.completions.filter(
+          (c) => c.childId === entry.childId && c.dateKey === removedDateKey
+        ).length;
+        for (const booster of state.boosters) {
+          if (booster && booster.type === 'daily_bonus') {
+            const threshold = Math.max(1, Number(booster.threshold) || 1);
+            if (completionsToday < threshold) {
+              state.activeBoosters = state.activeBoosters.filter(
+                (ab) => !(ab.boosterId === booster.id && ab.childId === entry.childId && ab.periodKey === removedDateKey)
+              );
+            }
+          }
+        }
+      }
       pushLedger(state, {
         createdAt: context.nowIso,
         childId: entry.childId,
@@ -700,6 +718,43 @@ function applyAction(inputState, action, context) {
       state.boosters.splice(idx, 1);
       state.activeBoosters = state.activeBoosters.filter((ab) => ab.boosterId !== action.boosterId);
       effect = { type: 'booster_deleted' };
+      break;
+    }
+
+    case 'update_bonuses': {
+      const existingDaily = state.boosters.find((b) => b.type === 'daily_bonus') || {};
+      const existingStreak = state.boosters.find((b) => b.type === 'streak_bonus') || {};
+      const dailyInput = action.dailyBonus || {};
+      const streakInput = action.streakBonus || {};
+
+      const dailyRule = {
+        id: existingDaily.id || 'boost_daily3',
+        title: 'Fleiß-Bonus',
+        description: 'Mehrere Aufgaben an einem Tag erledigen für Extra-Sterne.',
+        emoji: '🎯',
+        type: 'daily_bonus',
+        multiplier: 1,
+        threshold: Math.max(1, Math.min(30, Math.round(Number(dailyInput.threshold) || existingDaily.threshold || 3))),
+        bonusPoints: Math.max(1, Math.min(500, Math.round(Number(dailyInput.bonusPoints) || existingDaily.bonusPoints || 15))),
+        recurrence: 'daily',
+        active: Boolean(dailyInput.active)
+      };
+
+      const streakRule = {
+        id: existingStreak.id || 'boost_streak5',
+        title: 'Serien-Bonus',
+        description: 'Mehrere Tage in Folge aktiv bleiben für Extra-Sterne.',
+        emoji: '🔥',
+        type: 'streak_bonus',
+        multiplier: 1,
+        threshold: Math.max(1, Math.min(30, Math.round(Number(streakInput.threshold) || existingStreak.threshold || 5))),
+        bonusPoints: Math.max(1, Math.min(500, Math.round(Number(streakInput.bonusPoints) || existingStreak.bonusPoints || 25))),
+        recurrence: 'weekly',
+        active: Boolean(streakInput.active)
+      };
+
+      state.boosters = [dailyRule, streakRule];
+      effect = { type: 'bonuses_updated' };
       break;
     }
 

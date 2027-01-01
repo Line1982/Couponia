@@ -101,8 +101,46 @@ export function getTaskStatusForChild(state, task, childId, dateKey, weekKey) {
   return { status: 'available', periodKey, claimedByChildName: null };
 }
 
+export function getLiveStreakDays(child, dateKey) {
+  if (!child || !child.lastActiveDate) return 0;
+  if (child.lastActiveDate === dateKey || child.lastActiveDate === getYesterdayDateKey(dateKey)) {
+    return Math.max(0, Number(child.streakDays) || 0);
+  }
+  return 0;
+}
+
+export function getBonusRules(state) {
+  const list = (state && Array.isArray(state.boosters)) ? state.boosters : [];
+  const dailyBonus = list.find((b) => b.type === 'daily_bonus') || {
+    id: 'boost_daily3',
+    title: 'Fleiß-Bonus',
+    description: 'Mehrere Aufgaben an einem Tag erledigen für Extra-Sterne.',
+    emoji: '🎯',
+    type: 'daily_bonus',
+    multiplier: 1,
+    threshold: 3,
+    bonusPoints: 15,
+    recurrence: 'daily',
+    active: false
+  };
+  const streakBonus = list.find((b) => b.type === 'streak_bonus') || {
+    id: 'boost_streak5',
+    title: 'Serien-Bonus',
+    description: 'Mehrere Tage in Folge aktiv bleiben für Extra-Sterne.',
+    emoji: '🔥',
+    type: 'streak_bonus',
+    multiplier: 1,
+    threshold: 5,
+    bonusPoints: 25,
+    recurrence: 'weekly',
+    active: false
+  };
+  return { dailyBonus, streakBonus };
+}
+
 export function getChildBoosterStatus(state, booster, childId, dateKey, weekKey) {
-  const periodKey = getPeriodKey(booster.recurrence || 'daily', dateKey, weekKey);
+  const defaultRecurrence = booster.type === 'streak_bonus' ? 'weekly' : 'daily';
+  const periodKey = getPeriodKey(booster.recurrence || defaultRecurrence, dateKey, weekKey);
   const record = (state.activeBoosters || []).find(
     (b) => b.boosterId === booster.id && b.childId === childId && b.periodKey === periodKey
   );
@@ -111,21 +149,32 @@ export function getChildBoosterStatus(state, booster, childId, dateKey, weekKey)
     (c) => c.childId === childId && c.dateKey === dateKey
   ).length;
   const threshold = Math.max(1, Number(booster.threshold) || 1);
+  const bonusPoints = Math.max(1, Math.round(Number(booster.bonusPoints) || 10));
 
   let progress = 0;
   if (booster.type === 'daily_bonus') {
     progress = Math.min(threshold, completionsToday);
   } else if (booster.type === 'streak_bonus') {
-    progress = Math.min(threshold, Number(child && child.streakDays) || 0);
+    progress = Math.min(threshold, getLiveStreakDays(child, dateKey));
   } else {
     progress = record && record.status === 'used' ? 1 : 0;
   }
 
+  let status = 'active';
+  if (!booster.active) {
+    status = 'inactive';
+  } else if (record && record.status === 'used') {
+    status = 'used';
+  }
+
   return {
-    status: record ? record.status : 'available',
+    status,
     periodKey,
     progress,
-    threshold
+    threshold,
+    remaining: Math.max(0, threshold - progress),
+    progressPct: Math.min(100, Math.round((progress / threshold) * 100)),
+    bonusPoints
   };
 }
 
@@ -168,49 +217,40 @@ function awardTaskCompletion(state, child, task, context, periodKey) {
     (c) => c.childId === child.id && c.dateKey === dateKey
   ).length;
 
-  // Apply activated multiplier booster first (at most one multiplier per task)
-  let multiplierApplied = false;
-  for (const ab of state.activeBoosters) {
-    if (ab.childId !== child.id || ab.status !== 'activated') continue;
-    const booster = state.boosters.find((b) => b.id === ab.boosterId && b.active);
-    if (!booster) continue;
-    const expectedPeriod = getPeriodKey(booster.recurrence || 'daily', dateKey, weekKey);
-    if (ab.periodKey !== expectedPeriod) continue;
+  // Automatically evaluate active daily_bonus & streak_bonus rules (no manual activation needed)
+  for (const booster of state.boosters) {
+    if (!booster || !booster.active) continue;
+    if (booster.type !== 'daily_bonus' && booster.type !== 'streak_bonus') continue;
 
-    if (booster.type === 'multiplier' && !multiplierApplied) {
-      const mult = Math.max(2, Number(booster.multiplier) || 2);
-      const extra = basePoints * (mult - 1);
-      boosterBonus += extra;
-      pointsEarned += extra;
-      ab.status = 'used';
-      ab.usedAt = nowIso;
-      multiplierApplied = true;
-      triggeredBoosters.push({ id: booster.id, title: booster.title, emoji: booster.emoji, extra });
-    }
-  }
-
-  // Apply daily_bonus & streak_bonus boosters if thresholds are met
-  for (const ab of state.activeBoosters) {
-    if (ab.childId !== child.id || ab.status !== 'activated') continue;
-    const booster = state.boosters.find((b) => b.id === ab.boosterId && b.active);
-    if (!booster) continue;
-    const expectedPeriod = getPeriodKey(booster.recurrence || 'daily', dateKey, weekKey);
-    if (ab.periodKey !== expectedPeriod) continue;
+    const defaultRecurrence = booster.type === 'streak_bonus' ? 'weekly' : 'daily';
+    const expectedPeriod = getPeriodKey(booster.recurrence || defaultRecurrence, dateKey, weekKey);
+    const existingRec = state.activeBoosters.find(
+      (ab) => ab.boosterId === booster.id && ab.childId === child.id && ab.periodKey === expectedPeriod
+    );
+    if (existingRec && existingRec.status === 'used') continue;
 
     const threshold = Math.max(1, Number(booster.threshold) || 1);
     const bonusPts = Math.max(1, Math.round(Number(booster.bonusPoints) || 10));
+    const metDaily = booster.type === 'daily_bonus' && completionsToday >= threshold;
+    const metStreak = booster.type === 'streak_bonus' && (Number(child.streakDays) || 0) >= threshold;
 
-    if (booster.type === 'daily_bonus' && completionsToday >= threshold) {
+    if (metDaily || metStreak) {
       boosterBonus += bonusPts;
       pointsEarned += bonusPts;
-      ab.status = 'used';
-      ab.usedAt = nowIso;
-      triggeredBoosters.push({ id: booster.id, title: booster.title, emoji: booster.emoji, extra: bonusPts });
-    } else if (booster.type === 'streak_bonus' && (Number(child.streakDays) || 0) >= threshold) {
-      boosterBonus += bonusPts;
-      pointsEarned += bonusPts;
-      ab.status = 'used';
-      ab.usedAt = nowIso;
+      if (existingRec) {
+        existingRec.status = 'used';
+        existingRec.usedAt = nowIso;
+      } else {
+        state.activeBoosters.push({
+          id: generateId('ab'),
+          boosterId: booster.id,
+          childId: child.id,
+          periodKey: expectedPeriod,
+          status: 'used',
+          activatedAt: nowIso,
+          usedAt: nowIso
+        });
+      }
       triggeredBoosters.push({ id: booster.id, title: booster.title, emoji: booster.emoji, extra: bonusPts });
     }
   }
@@ -219,7 +259,7 @@ function awardTaskCompletion(state, child, task, context, periodKey) {
   child.lifetimePoints = Math.max(0, (Number(child.lifetimePoints) || 0) + pointsEarned);
 
   const note = triggeredBoosters.length > 0
-    ? `Booster: ${triggeredBoosters.map((b) => b.title).join(', ')}`
+    ? `Bonus: ${triggeredBoosters.map((b) => b.title).join(', ')}`
     : '';
 
   pushLedger(state, {
@@ -522,8 +562,26 @@ export function applyFamilyAction(inputState, action, rawContext = {}) {
         child.points = Math.max(0, (Number(child.points) || 0) - deduction);
         child.lifetimePoints = Math.max(0, (Number(child.lifetimePoints) || 0) - deduction);
       }
+      let removedDateKey = null;
       if (entry.completionId) {
+        const removed = state.completions.find((c) => c.id === entry.completionId);
+        removedDateKey = removed ? removed.dateKey : null;
         state.completions = state.completions.filter((c) => c.id !== entry.completionId);
+      }
+      if (removedDateKey && Number(entry.boosterBonus) > 0) {
+        const completionsToday = state.completions.filter(
+          (c) => c.childId === entry.childId && c.dateKey === removedDateKey
+        ).length;
+        for (const booster of state.boosters) {
+          if (booster && booster.type === 'daily_bonus') {
+            const threshold = Math.max(1, Number(booster.threshold) || 1);
+            if (completionsToday < threshold) {
+              state.activeBoosters = state.activeBoosters.filter(
+                (ab) => !(ab.boosterId === booster.id && ab.childId === entry.childId && ab.periodKey === removedDateKey)
+              );
+            }
+          }
+        }
       }
       pushLedger(state, {
         createdAt: context.nowIso,
@@ -720,6 +778,42 @@ export function applyFamilyAction(inputState, action, rawContext = {}) {
       state.boosters.splice(idx, 1);
       state.activeBoosters = state.activeBoosters.filter((ab) => ab.boosterId !== action.boosterId);
       effect = { type: 'booster_deleted' };
+      break;
+    }
+
+    case 'update_bonuses': {
+      const existing = getBonusRules(state);
+      const dailyInput = action.dailyBonus || {};
+      const streakInput = action.streakBonus || {};
+
+      const dailyRule = {
+        id: existing.dailyBonus.id || 'boost_daily3',
+        title: 'Fleiß-Bonus',
+        description: 'Mehrere Aufgaben an einem Tag erledigen für Extra-Sterne.',
+        emoji: '🎯',
+        type: 'daily_bonus',
+        multiplier: 1,
+        threshold: Math.max(1, Math.min(30, Math.round(Number(dailyInput.threshold) || existing.dailyBonus.threshold || 3))),
+        bonusPoints: Math.max(1, Math.min(500, Math.round(Number(dailyInput.bonusPoints) || existing.dailyBonus.bonusPoints || 15))),
+        recurrence: 'daily',
+        active: Boolean(dailyInput.active)
+      };
+
+      const streakRule = {
+        id: existing.streakBonus.id || 'boost_streak5',
+        title: 'Serien-Bonus',
+        description: 'Mehrere Tage in Folge aktiv bleiben für Extra-Sterne.',
+        emoji: '🔥',
+        type: 'streak_bonus',
+        multiplier: 1,
+        threshold: Math.max(1, Math.min(30, Math.round(Number(streakInput.threshold) || existing.streakBonus.threshold || 5))),
+        bonusPoints: Math.max(1, Math.min(500, Math.round(Number(streakInput.bonusPoints) || existing.streakBonus.bonusPoints || 25))),
+        recurrence: 'weekly',
+        active: Boolean(streakInput.active)
+      };
+
+      state.boosters = [dailyRule, streakRule];
+      effect = { type: 'bonuses_updated' };
       break;
     }
 

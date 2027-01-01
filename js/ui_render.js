@@ -8,7 +8,9 @@ import {
   getRecurrenceLabel
 } from './models.js';
 import {
+  getBonusRules,
   getChildBoosterStatus,
+  getLiveStreakDays,
   getTaskStatusForChild
 } from './domain_engine.js';
 
@@ -48,20 +50,15 @@ export function renderChildSwitcher(state, activeChildId) {
   }).join('');
 }
 
-export function renderHero(state, activeChild, dateKey, weekKey) {
+export function renderHero(state, activeChild, dateKey) {
   if (!activeChild) return '';
   const rank = getRankForPoints(activeChild.lifetimePoints);
-  const streakDays = Number(activeChild.streakDays) || 0;
+  const streakDays = getLiveStreakDays(activeChild, dateKey);
   const pts = Math.max(0, Number(activeChild.points) || 0);
 
   const wishlistReward = activeChild.wishlistRewardId
     ? (state.rewards || []).find((r) => r.id === activeChild.wishlistRewardId && r.active)
     : null;
-
-  const activeBoosters = (state.boosters || []).filter((b) => b.active).map((b) => {
-    const st = getChildBoosterStatus(state, b, activeChild.id, dateKey, weekKey);
-    return { booster: b, status: st };
-  }).filter((item) => item.status.status === 'activated');
 
   const goalHtml = wishlistReward
     ? (() => {
@@ -87,17 +84,6 @@ export function renderHero(state, activeChild, dateKey, weekKey) {
     })()
     : '';
 
-  const boosterStripHtml = activeBoosters.length > 0
-    ? `<div class="active-booster-strip">
-        ${activeBoosters.map(({ booster, status }) => `
-          <span class="booster-mini-pill">
-            ${escapeHtml(booster.emoji)} ${escapeHtml(booster.title)}
-            ${booster.type === 'multiplier' ? '(bereit)' : `(${status.progress}/${status.threshold})`}
-          </span>
-        `).join('')}
-      </div>`
-    : '';
-
   return `
     <section class="star-hero-card">
       <div class="star-hero-top">
@@ -115,16 +101,62 @@ export function renderHero(state, activeChild, dateKey, weekKey) {
       </div>
       ${goalHtml}
     </section>
-    ${boosterStripHtml}
   `;
 }
 
-function renderTaskCard(task, st, activeMultiplier) {
+function renderChildBonuses(state, activeChild, dateKey, weekKey) {
+  const { dailyBonus, streakBonus } = getBonusRules(state);
+  const items = [dailyBonus, streakBonus]
+    .filter((rule) => rule && rule.active)
+    .map((rule) => ({
+      rule,
+      st: getChildBoosterStatus(state, rule, activeChild.id, dateKey, weekKey)
+    }));
+
+  if (items.length === 0) return '';
+
+  return `
+    <section class="bonus-status-grid ${items.length === 1 ? 'single' : ''}" aria-label="Aktuelle Boni">
+      ${items.map(({ rule, st }) => {
+        const isDone = st.status === 'used';
+        const isDaily = rule.type === 'daily_bonus';
+        const label = isDaily ? 'Fleiß-Bonus' : 'Serien-Bonus';
+        const emoji = isDaily ? '🎯' : '🔥';
+        const pct = isDone ? 100 : st.progressPct;
+        const metaText = isDaily
+          ? (isDone
+            ? 'Heute geschafft!'
+            : st.remaining === 1
+              ? `${st.progress}/${st.threshold} · Noch 1!`
+              : `${st.progress}/${st.threshold} Aufgaben`)
+          : (isDone
+            ? 'Geschafft!'
+            : st.remaining === 1
+              ? `${st.progress}/${st.threshold} · Noch 1!`
+              : `${st.progress}/${st.threshold} Tage`);
+
+        return `
+          <article class="bonus-status-card ${isDone ? 'is-done' : ''}">
+            <div class="bonus-status-top">
+              <span class="bonus-status-title">${emoji} ${label}</span>
+            </div>
+            <div class="bonus-progress-track">
+              <div class="bonus-progress-fill" style="width:${pct}%"></div>
+            </div>
+            <div class="bonus-status-bottom">
+              <span class="bonus-status-meta">${metaText}</span>
+              <span class="bonus-status-reward">${isDone ? `✅ +${st.bonusPoints} ⭐` : `+${st.bonusPoints} ⭐`}</span>
+            </div>
+          </article>
+        `;
+      }).join('')}
+    </section>
+  `;
+}
+
+function renderTaskCard(task, st) {
   const isAvailable = st.status === 'available';
-  const isBoosted = isAvailable && activeMultiplier > 1;
-  const displayPts = isBoosted
-    ? Math.round(Number(task.points) * activeMultiplier)
-    : Number(task.points);
+  const displayPts = Number(task.points);
 
   const cardClass = st.status === 'completed_by_me'
     ? 'is-done'
@@ -165,7 +197,7 @@ function renderTaskCard(task, st, activeMultiplier) {
         </div>
       </div>
       <div class="task-bottom">
-        <span class="points-chip ${isBoosted ? 'boosted' : ''}">+${displayPts} ⭐${isBoosted ? ` · ${activeMultiplier}×` : ''}</span>
+        <span class="points-chip">+${displayPts} ⭐</span>
         ${actionBtn}
       </div>
     </article>
@@ -173,12 +205,6 @@ function renderTaskCard(task, st, activeMultiplier) {
 }
 
 export function renderTasksView(state, activeChild, dateKey, weekKey) {
-  const activeMultiplierBooster = (state.boosters || []).find((b) => {
-    if (!b.active || b.type !== 'multiplier') return false;
-    return getChildBoosterStatus(state, b, activeChild.id, dateKey, weekKey).status === 'activated';
-  });
-  const activeMultiplier = activeMultiplierBooster ? Math.max(2, Number(activeMultiplierBooster.multiplier) || 2) : 1;
-
   const assignedTasks = (state.tasks || []).filter((t) => {
     if (!t.active) return false;
     if (t.assignment === 'specific') {
@@ -206,7 +232,7 @@ export function renderTasksView(state, activeChild, dateKey, weekKey) {
     openHtml = `<div class="empty-state empty-celebrate"><span class="empty-emoji">🌟</span>Alles erledigt!</div>`;
   } else {
     openHtml = `<div class="card-grid grid-3">
-      ${openTasks.map(({ task, st }) => renderTaskCard(task, st, activeMultiplier)).join('')}
+      ${openTasks.map(({ task, st }) => renderTaskCard(task, st)).join('')}
     </div>`;
   }
 
@@ -214,69 +240,19 @@ export function renderTasksView(state, activeChild, dateKey, weekKey) {
     ? `
       <div class="done-divider"><span>Geschafft (${doneTasks.length})</span></div>
       <div class="card-grid grid-3">
-        ${doneTasks.map(({ task, st }) => renderTaskCard(task, st, 1)).join('')}
+        ${doneTasks.map(({ task, st }) => renderTaskCard(task, st)).join('')}
       </div>
     `
     : '';
 
   return `
+    ${renderChildBonuses(state, activeChild, dateKey, weekKey)}
     <div class="section-header">
       <h2 class="section-title">✅ Aufgaben</h2>
       <span class="section-pill">${availableCount} offen</span>
     </div>
     ${openHtml}
     ${doneHtml}
-  `;
-}
-
-export function renderBoostersView(state, activeChild, dateKey, weekKey) {
-  const boosters = (state.boosters || []).filter((b) => b.active);
-  const statuses = boosters.map((b) => ({
-    booster: b,
-    st: getChildBoosterStatus(state, b, activeChild.id, dateKey, weekKey)
-  }));
-  const activatedCount = statuses.filter((item) => item.st.status === 'activated').length;
-  const pillText = activatedCount > 0 ? `${activatedCount} aktiv` : `${boosters.length} verfügbar`;
-
-  const boosterHtml = boosters.length === 0
-    ? `<div class="empty-state"><span class="empty-emoji">⚡</span>Aktuell keine Booster verfügbar.</div>`
-    : `<div class="card-grid grid-3">
-      ${statuses.map(({ booster: b, st }) => {
-        const cls = st.status === 'activated' ? 'activated' : st.status === 'used' ? 'used' : '';
-        let actionHtml = '';
-        if (st.status === 'available') {
-          actionHtml = `<button type="button" class="btn-3d btn-primary btn-sm" data-action="activate-booster" data-booster-id="${escapeHtml(b.id)}">Aktivieren</button>`;
-        } else if (st.status === 'activated') {
-          actionHtml = b.type === 'multiplier'
-            ? `<span class="tag tag-done">✅ Bereit für nächste Aufgabe</span>`
-            : `<span class="tag tag-done">Aktiv: ${st.progress}/${st.threshold}</span>`;
-        } else {
-          actionHtml = `<span class="tag">✓ Genutzt</span>`;
-        }
-        return `
-          <article class="booster-card ${cls}">
-            <div class="booster-top">
-              <div class="booster-badge-icon">${escapeHtml(b.emoji)}</div>
-              <div class="task-info">
-                <h3 class="task-title">${escapeHtml(b.title)}</h3>
-                ${b.description ? `<p class="task-desc">${escapeHtml(b.description)}</p>` : ''}
-              </div>
-            </div>
-            <div class="task-bottom">
-              <span class="tag">${escapeHtml(getRecurrenceLabel(b.recurrence || 'daily'))}</span>
-              ${actionHtml}
-            </div>
-          </article>
-        `;
-      }).join('')}
-    </div>`;
-
-  return `
-    <div class="section-header">
-      <h2 class="section-title">⚡ Booster</h2>
-      <span class="section-pill">${pillText}</span>
-    </div>
-    ${boosterHtml}
   `;
 }
 
@@ -395,6 +371,7 @@ export function renderRewardsView(state, activeChild, isParentUnlocked = false) 
 }
 
 export function renderHistoryView(state, activeChild, isParentUnlocked) {
+  if (!activeChild) return '<div class="empty-state">Kein Kind ausgewählt.</div>';
   const rank = getRankForPoints(activeChild.lifetimePoints);
   const lifetime = Math.max(0, Number(activeChild.lifetimePoints) || 0);
   const entries = (state.ledger || []).filter((l) => l.childId === activeChild.id);
@@ -453,14 +430,14 @@ export function renderHistoryView(state, activeChild, isParentUnlocked) {
   `;
 }
 
-export function renderParentView(state, parentTab, isParentUnlocked, deviceConfig) {
+export function renderParentView(state, parentTab, isParentUnlocked, deviceConfig, activeChild = null) {
   if (!isParentUnlocked) {
     return `
       <section class="parent-locked-box">
         <div class="parent-locked-icon">🛡️</div>
         <h2 style="margin:0;font-size:22px;font-weight:900;">Eltern-Bereich geschützt</h2>
         <p class="modal-desc" style="max-width:340px;margin:0;">
-          Hier können Mama &amp; Papa Aufgaben, Prämien, Booster, Kinder, Freigaben und den Familien-Sync verwalten.
+          Hier können Mama &amp; Papa Aufgaben, Prämien, Bonus-Aktionen, Kinder, Freigaben, Verlauf und den Familien-Sync verwalten.
         </p>
         <button type="button" class="btn-3d btn-primary" data-action="open-pin-modal">🔓 Mit Eltern-PIN entsperren</button>
       </section>
@@ -476,9 +453,10 @@ export function renderParentView(state, parentTab, isParentUnlocked, deviceConfi
       <div class="parent-tabs">
         ${[
           ['approvals', `Freigaben (${pending.length + activeVouchers.length})`],
+          ['history', 'Verlauf'],
           ['tasks', 'Aufgaben'],
           ['rewards', 'Prämien'],
-          ['boosters', 'Booster'],
+          ['bonuses', 'Boni'],
           ['children', 'Kinder'],
           ['settings', 'Sync & PIN']
         ].map(([id, label]) => `
@@ -548,6 +526,8 @@ export function renderParentView(state, parentTab, isParentUnlocked, deviceConfi
           }).join('')}
         </div>`}
     `;
+  } else if (parentTab === 'history') {
+    bodyHtml = renderHistoryView(state, activeChild, isParentUnlocked);
   } else if (parentTab === 'tasks') {
     bodyHtml = `
       <div class="section-header">
@@ -596,29 +576,60 @@ export function renderParentView(state, parentTab, isParentUnlocked, deviceConfi
         `).join('')}
       </div>
     `;
-  } else if (parentTab === 'boosters') {
+  } else if (parentTab === 'bonuses') {
+    const { dailyBonus, streakBonus } = getBonusRules(state);
     bodyHtml = `
       <div class="section-header">
-        <h2 class="section-title">⚡ Booster verwalten</h2>
-        <button type="button" class="btn-3d btn-primary btn-sm" data-action="edit-booster">+ Neu</button>
+        <h2 class="section-title">🌟 Bonus-Aktionen</h2>
+        <span class="section-pill">Automatisch</span>
       </div>
-      <div class="ledger-list">
-        ${(state.boosters || []).map((b) => `
-          <div class="parent-row-card">
-            <div class="parent-row-left">
-              <div class="ledger-emoji">${escapeHtml(b.emoji)}</div>
-              <div class="ledger-info">
-                <div class="ledger-title">${escapeHtml(b.title)}</div>
-                <div class="ledger-meta">${escapeHtml(getRecurrenceLabel(b.recurrence || 'daily'))} · ${b.type === 'multiplier' ? `${b.multiplier}× Sterne` : `+${b.bonusPoints} ⭐ ab ${b.threshold}`}${b.active ? '' : ' · (Pausiert)'}</div>
-              </div>
-            </div>
-            <div class="parent-row-actions">
-              <button type="button" class="btn-3d btn-soft btn-sm" data-action="edit-booster" data-booster-id="${escapeHtml(b.id)}">✏️</button>
-              <button type="button" class="btn-3d btn-rose btn-sm" data-action="delete-booster" data-booster-id="${escapeHtml(b.id)}">🗑️</button>
-            </div>
+      <div class="settings-card">
+        <div class="bonus-config-head">
+          <h3 style="margin:0;font-size:16px;font-weight:900;">🎯 Fleiß – mehrere Aufgaben am Tag</h3>
+          <label class="toggle-row">
+            <input type="checkbox" id="cfgDailyActive" ${dailyBonus.active ? 'checked' : ''}>
+            <span>Aktiv</span>
+          </label>
+        </div>
+        <p class="modal-desc" style="margin:0;">
+          Vergibt automatisch Extra-Sterne, sobald ein Kind an einem Tag genügend Aufgaben erledigt.
+        </p>
+        <div class="form-row-2">
+          <div class="form-field">
+            <label for="cfgDailyThreshold">Aufgaben pro Tag</label>
+            <input id="cfgDailyThreshold" class="form-input" type="number" min="1" max="30" value="${Number(dailyBonus.threshold) || 3}">
           </div>
-        `).join('')}
+          <div class="form-field">
+            <label for="cfgDailyPoints">Extra-Sterne (⭐)</label>
+            <input id="cfgDailyPoints" class="form-input" type="number" min="1" max="500" value="${Number(dailyBonus.bonusPoints) || 15}">
+          </div>
+        </div>
       </div>
+
+      <div class="settings-card" style="margin-top:12px;">
+        <div class="bonus-config-head">
+          <h3 style="margin:0;font-size:16px;font-weight:900;">🔥 Serien-Bonus</h3>
+          <label class="toggle-row">
+            <input type="checkbox" id="cfgStreakActive" ${streakBonus.active ? 'checked' : ''}>
+            <span>Aktiv</span>
+          </label>
+        </div>
+        <p class="modal-desc" style="margin:0;">
+          Vergibt automatisch Extra-Sterne (1× pro Woche), sobald ein Kind mehrere Tage hintereinander aktiv bleibt.
+        </p>
+        <div class="form-row-2">
+          <div class="form-field">
+            <label for="cfgStreakThreshold">Tage in Folge</label>
+            <input id="cfgStreakThreshold" class="form-input" type="number" min="1" max="30" value="${Number(streakBonus.threshold) || 5}">
+          </div>
+          <div class="form-field">
+            <label for="cfgStreakPoints">Extra-Sterne (⭐)</label>
+            <input id="cfgStreakPoints" class="form-input" type="number" min="1" max="500" value="${Number(streakBonus.bonusPoints) || 25}">
+          </div>
+        </div>
+      </div>
+
+      <button type="button" class="btn-3d btn-primary btn-block" data-action="save-bonuses" style="margin-top:12px;">Bonus-Aktionen speichern</button>
     `;
   } else if (parentTab === 'children') {
     bodyHtml = `

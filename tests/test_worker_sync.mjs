@@ -104,4 +104,35 @@ test('Worker health check, CORS preflight, and full sync lifecycle', async () =>
   assert.equal(allowed.data.state.version, 3);
   assert.equal(allowed.data.state.children.find((c) => c.id === 'child_mia').points, 110);
   assert.equal('parentPinHash' in allowed.data.state, false);
+
+  // update_bonuses enforces PIN and configures automatic daily_bonus
+  const bonusDenied = await callWorker(env, 'POST', '/api/family/FAM-TEST-1234/action', {
+    action: {
+      type: 'update_bonuses',
+      dailyBonus: { active: true, threshold: 2, bonusPoints: 12 },
+      streakBonus: { active: true, threshold: 5, bonusPoints: 25 }
+    }
+  });
+  assert.equal(bonusDenied.status, 403);
+
+  const bonusAllowed = await callWorker(env, 'POST', '/api/family/FAM-TEST-1234/action', {
+    action: {
+      type: 'update_bonuses',
+      dailyBonus: { active: true, threshold: 2, bonusPoints: 12 },
+      streakBonus: { active: true, threshold: 5, bonusPoints: 25 }
+    }
+  }, { 'X-Parent-Pin': '2468' });
+  assert.equal(bonusAllowed.status, 200);
+  assert.equal(bonusAllowed.data.effect.type, 'bonuses_updated');
+
+  // Second task today automatically triggers daily_bonus (+12)
+  const task2 = await callWorker(env, 'POST', '/api/family/FAM-TEST-1234/action', {
+    action: { type: 'complete_task', childId: 'child_mia', taskId: 'task_teeth' },
+    dateKey: '2026-12-30',
+    weekKey: '2026-W53'
+  });
+  assert.equal(task2.status, 200);
+  assert.equal(task2.data.effect.boosterBonus, 12);
+  assert.equal(task2.data.effect.pointsEarned, 17);
+  assert.equal(task2.data.state.children.find((c) => c.id === 'child_mia').points, 127);
 });

@@ -47,6 +47,7 @@ PARENT_ACTION_TYPES = {
     "delete_reward",
     "upsert_booster",
     "delete_booster",
+    "update_bonuses",
     "update_settings",
     "replace_state",
 }
@@ -195,39 +196,41 @@ def award_completion(state: dict[str, Any], child: dict[str, Any], task: dict[st
 
     completions_today = sum(1 for c in state["completions"] if c["childId"] == child["id"] and c["dateKey"] == date_key)
 
-    multiplier_applied = False
-    for ab in state["activeBoosters"]:
-        if ab["childId"] != child["id"] or ab["status"] != "activated":
+    for booster in state["boosters"]:
+        if not booster or not booster.get("active"):
             continue
-        booster = next((b for b in state["boosters"] if b["id"] == ab["boosterId"] and b.get("active")), None)
-        if not booster or ab["periodKey"] != get_period_key(booster.get("recurrence", "daily"), date_key, week_key):
+        btype = booster.get("type")
+        if btype not in {"daily_bonus", "streak_bonus"}:
             continue
-        if booster.get("type") == "multiplier" and not multiplier_applied:
-            mult = max(2, int(booster.get("multiplier", 2)))
-            extra = base_points * (mult - 1)
-            booster_bonus += extra
-            points_earned += extra
-            ab["status"] = "used"
-            ab["usedAt"] = now_iso
-            multiplier_applied = True
-            triggered.append({"id": booster["id"], "title": booster["title"], "emoji": booster["emoji"], "extra": extra})
-
-    for ab in state["activeBoosters"]:
-        if ab["childId"] != child["id"] or ab["status"] != "activated":
-            continue
-        booster = next((b for b in state["boosters"] if b["id"] == ab["boosterId"] and b.get("active")), None)
-        if not booster or ab["periodKey"] != get_period_key(booster.get("recurrence", "daily"), date_key, week_key):
+        default_rec = "weekly" if btype == "streak_bonus" else "daily"
+        expected_period = get_period_key(booster.get("recurrence") or default_rec, date_key, week_key)
+        existing_rec = next(
+            (ab for ab in state["activeBoosters"] if ab["boosterId"] == booster["id"] and ab["childId"] == child["id"] and ab["periodKey"] == expected_period),
+            None,
+        )
+        if existing_rec and existing_rec.get("status") == "used":
             continue
         threshold = max(1, int(booster.get("threshold", 1)))
         bonus_pts = max(1, int(booster.get("bonusPoints", 10)))
-        if (booster.get("type") == "daily_bonus" and completions_today >= threshold) or (
-            booster.get("type") == "streak_bonus" and int(child.get("streakDays", 0)) >= threshold
-        ):
+        met_daily = btype == "daily_bonus" and completions_today >= threshold
+        met_streak = btype == "streak_bonus" and int(child.get("streakDays", 0)) >= threshold
+        if met_daily or met_streak:
             booster_bonus += bonus_pts
             points_earned += bonus_pts
-            ab["status"] = "used"
-            ab["usedAt"] = now_iso
-            triggered.append({"id": booster["id"], "title": booster["title"], "emoji": booster["emoji"], "extra": bonus_pts})
+            if existing_rec:
+                existing_rec["status"] = "used"
+                existing_rec["usedAt"] = now_iso
+            else:
+                state["activeBoosters"].append({
+                    "id": gen_id("ab"),
+                    "boosterId": booster["id"],
+                    "childId": child["id"],
+                    "periodKey": expected_period,
+                    "status": "used",
+                    "activatedAt": now_iso,
+                    "usedAt": now_iso,
+                })
+            triggered.append({"id": booster["id"], "title": booster["title"], "emoji": booster.get("emoji", "⭐"), "extra": bonus_pts})
 
     child["points"] = max(0, int(child.get("points", 0)) + points_earned)
     child["lifetimePoints"] = max(0, int(child.get("lifetimePoints", 0)) + points_earned)
@@ -245,7 +248,7 @@ def award_completion(state: dict[str, Any], child: dict[str, Any], task: dict[st
             "boosterBonus": booster_bonus,
             "taskId": task["id"],
             "completionId": completion_id,
-            "note": f"Booster: {', '.join(t['title'] for t in triggered)}" if triggered else "",
+            "note": f"Bonus: {', '.join(t['title'] for t in triggered)}" if triggered else "",
         },
     )
     new_rank = get_rank(int(child["lifetimePoints"]))
@@ -389,8 +392,23 @@ def apply_action(input_state: dict[str, Any], action: dict[str, Any], date_key: 
         if child:
             child["points"] = max(0, int(child.get("points", 0)) - deduction)
             child["lifetimePoints"] = max(0, int(child.get("lifetimePoints", 0)) - deduction)
+        removed_date_key = None
         if entry.get("completionId"):
+            removed = next((c for c in state["completions"] if c["id"] == entry["completionId"]), None)
+            removed_date_key = removed.get("dateKey") if removed else None
             state["completions"] = [c for c in state["completions"] if c["id"] != entry["completionId"]]
+        if removed_date_key and int(entry.get("boosterBonus", 0)) > 0:
+            completions_today = sum(
+                1 for c in state["completions"] if c["childId"] == entry["childId"] and c["dateKey"] == removed_date_key
+            )
+            for booster in state["boosters"]:
+                if booster and booster.get("type") == "daily_bonus":
+                    threshold = max(1, int(booster.get("threshold", 1)))
+                    if completions_today < threshold:
+                        state["activeBoosters"] = [
+                            ab for ab in state["activeBoosters"]
+                            if not (ab["boosterId"] == booster["id"] and ab["childId"] == entry["childId"] and ab["periodKey"] == removed_date_key)
+                        ]
         push_ledger(state, {"createdAt": now_iso, "childId": entry["childId"], "type": "task_reverted", "title": f"Korrektur: {entry['title']}", "emoji": "↩️", "pointsDelta": -deduction, "taskId": entry.get("taskId"), "note": "Aufgabe rückgängig gemacht"})
         effect = {"type": "ledger_reverted", "pointsDelta": -deduction}
 
@@ -490,6 +508,39 @@ def apply_action(input_state: dict[str, Any], action: dict[str, Any], date_key: 
     elif a_type == "delete_booster":
         state["boosters"] = [b for b in state["boosters"] if b["id"] != action.get("boosterId")]
         state["activeBoosters"] = [ab for ab in state["activeBoosters"] if ab["boosterId"] != action.get("boosterId")]
+
+    elif a_type == "update_bonuses":
+        existing_daily = next((b for b in state["boosters"] if b.get("type") == "daily_bonus"), {})
+        existing_streak = next((b for b in state["boosters"] if b.get("type") == "streak_bonus"), {})
+        daily_in = action.get("dailyBonus") or {}
+        streak_in = action.get("streakBonus") or {}
+
+        daily_rule = {
+            "id": existing_daily.get("id") or "boost_daily3",
+            "title": "Fleiß-Bonus",
+            "description": "Mehrere Aufgaben an einem Tag erledigen für Extra-Sterne.",
+            "emoji": "🎯",
+            "type": "daily_bonus",
+            "multiplier": 1,
+            "threshold": max(1, min(30, round(float(daily_in.get("threshold") or existing_daily.get("threshold") or 3)))),
+            "bonusPoints": max(1, min(500, round(float(daily_in.get("bonusPoints") or existing_daily.get("bonusPoints") or 15)))),
+            "recurrence": "daily",
+            "active": bool(daily_in.get("active")),
+        }
+        streak_rule = {
+            "id": existing_streak.get("id") or "boost_streak5",
+            "title": "Serien-Bonus",
+            "description": "Mehrere Tage in Folge aktiv bleiben für Extra-Sterne.",
+            "emoji": "🔥",
+            "type": "streak_bonus",
+            "multiplier": 1,
+            "threshold": max(1, min(30, round(float(streak_in.get("threshold") or existing_streak.get("threshold") or 5)))),
+            "bonusPoints": max(1, min(500, round(float(streak_in.get("bonusPoints") or existing_streak.get("bonusPoints") or 25)))),
+            "recurrence": "weekly",
+            "active": bool(streak_in.get("active")),
+        }
+        state["boosters"] = [daily_rule, streak_rule]
+        effect = {"type": "bonuses_updated"}
 
     elif a_type == "update_settings":
         if isinstance(action.get("familyName"), str) and action["familyName"].strip():
